@@ -13,6 +13,7 @@ import {
 import { connectDB } from "./db";
 import { Appointment, Donation, User } from "./models";
 import { expireOverdueAppointments, lastDonationDate, listAppointments } from "./services/appointments";
+import { ensureDemoActivity } from "./services/demo-activity";
 import { listInstitutions } from "./services/institutions";
 import { getSession } from "./session";
 
@@ -41,7 +42,7 @@ export type CurrentUser = {
   isAdmin: boolean;
   /** Cuenta temporal de /demo. Sale del email guardado, no del token. */
   isDemo: boolean;
-  /** Administradores y cuentas demo; estas últimas, en solo lectura. */
+  /** Administradores y cuentas demo; estas últimas, solo sobre datos ficticios. */
   canViewAdmin: boolean;
 };
 
@@ -81,13 +82,14 @@ export async function requireUser() {
 }
 
 /**
- * El panel también lo ve una cuenta demo, en solo lectura. Escribir sigue exigiendo
- * `requireAdmin()` en cada Route Handler: `readOnly` solo decide qué se muestra.
+ * El panel también lo usa una cuenta demo: actúa como administradora sobre datos ficticios
+ * y no ve ni toca los de personas reales. Cada Route Handler vuelve a comprobarlo:
+ * `demoMode` solo decide qué se muestra.
  */
 export async function requireAdminUser() {
   const current = await requireUser();
   if (!current.canViewAdmin) redirect("/premios");
-  return { ...current, readOnly: !current.isAdmin };
+  return { ...current, demoMode: !current.isAdmin };
 }
 
 export type AppointmentView = {
@@ -139,6 +141,7 @@ export async function getDonorHistory(userId: string) {
 }
 
 export async function getBookingContext(profile: ProfileView) {
+  await ensureDemoActivity();
   await expireOverdueAppointments();
   const today = todayKey();
   const lastDonation = await lastDonationDate(profile.id);
@@ -172,26 +175,29 @@ export async function getInstitutionOptions(): Promise<InstitutionOption[]> {
 type DonorRef = { firstName: string; lastName: string; email: string };
 
 /**
- * En solo lectura, quien se registró de verdad aparece enmascarado: el visitante de la
- * demo no tiene por qué ver datos de otras personas. Las cuentas ficticias se ven enteras.
+ * En modo demo, quien se registró de verdad aparece enmascarado y su cita queda bloqueada:
+ * el visitante no tiene por qué ver ni tocar datos de otras personas. Las cuentas
+ * ficticias se ven enteras y se pueden gestionar.
  */
-export function donorLabel(donor: DonorRef | null, readOnly: boolean) {
-  if (!donor) return { donorName: "Usuario no disponible", donorEmail: "" };
-  const hide = readOnly && !isFictionalEmail(donor.email);
+export function donorLabel(donor: DonorRef | null, demoMode: boolean) {
+  if (!donor) return { donorName: "Usuario no disponible", donorEmail: "", locked: demoMode };
+  const hide = demoMode && !isFictionalEmail(donor.email);
   return {
     donorName: hide ? maskName(donor.firstName, donor.lastName) : `${donor.firstName} ${donor.lastName}`,
     donorEmail: hide ? maskEmail(donor.email) : donor.email,
+    locked: hide,
   };
 }
 
-export async function getPendingAppointments({ readOnly }: { readOnly: boolean }) {
+export async function getPendingAppointments({ demoMode }: { demoMode: boolean }) {
+  await ensureDemoActivity();
   const appointments = await listAppointments({ status: "Pending" });
   return appointments.map((appointment) => {
     const donor = appointment.userId as unknown as (DonorRef & { bloodType: string }) | null;
     return {
       id: String(appointment._id),
       date: appointment.appointmentDate.toISOString(),
-      ...donorLabel(donor, readOnly),
+      ...donorLabel(donor, demoMode),
       bloodType: donor?.bloodType ?? "",
       notes: appointment.notes ?? "",
       ...institutionLabel(appointment.institutionId as unknown as PopulatedInstitution),

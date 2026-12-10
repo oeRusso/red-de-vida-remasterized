@@ -11,7 +11,7 @@ Cada regla indica dónde vivía en el sistema original y dónde vive ahora. El c
 | Visitante | Ver la landing, registrarse, iniciar sesión. |
 | Donante | Gestionar su perfil, agendar y cancelar sus citas, ver su historial y medallas, eliminar su cuenta. |
 | Administrador | Todo lo anterior sobre cualquier usuario, confirmar citas y gestionar instituciones. |
-| Visitante de la demo | Lo mismo que un donante, con una cuenta propia y temporal. Además puede simular la asistencia a su propia cita y ver el panel de administración en solo lectura. |
+| Visitante de la demo | Lo mismo que un donante, con una cuenta propia y temporal. Además puede simular la asistencia a su propia cita y usar el panel de administración sobre datos ficticios. |
 
 El esquema de `User` no tiene roles y la base de datos no se modifica, así que los administradores se listan por `_id` en `ADMIN_USER_IDS`. Se usa el `_id` y no el email porque los emails no se verifican: cualquiera podría registrar un email de la lista.
 
@@ -118,7 +118,8 @@ Quien llega desde el portfolio entra por `/demo`, sin registrarse. Solo funciona
 - **Dura 24 h.** La antigüedad sale del `_id` (el esquema no tiene fecha de alta). Las vencidas se borran, con citas y donaciones, cada vez que alguien entra por `/demo`: no hay proceso programado, igual que con la caducidad de citas.
 - **El email no se cambia** en una cuenta demo, porque es lo que permite purgarla. Y nadie puede registrarse ni pasar su email a `@demo.reddevida.test`.
 - **Límites.** 5 cuentas por IP por hora y un tope de `DEMO_MAX_ACTIVE` cuentas abiertas (300 por omisión). `robots.txt` excluye `/demo`.
-- **Panel en solo lectura.** La cuenta demo ve `/admin` con las acciones desactivadas. Los datos de personas que no son ficticias (emails fuera de `reddevida.test`) aparecen enmascarados: `m***@g***.com` y apellido con inicial. Las rutas de la API de administración siguen exigiendo un administrador: la demo no las puede usar ni para leer.
+- **Administrador sobre datos ficticios.** La cuenta demo entra a `/admin` y puede confirmar o cancelar citas de donantes ficticios (emails en `reddevida.test`). Las citas de personas reales se ven enmascaradas (`m***@g***.com`, apellido con inicial) y con las acciones bloqueadas; la API responde 403 si se intenta igual. Las rutas de administración que devuelven datos crudos (`/api/users`, `/api/appointments`, `/api/donations`) y la gestión de sedes siguen siendo solo para administradores reales: borrar una sede rompería la demo de todos.
+- **Población ficticia.** 300 donantes `donanteN@reddevida.test` con un año de citas y donaciones, y reservas para hoy y las próximas dos semanas, guardados en la base como cualquier otro dato. La simulación es determinista (`src/domain/demo-population.ts`): quien dona por primera vez, reserva con mucha anticipación o va un sábado temprano falta más. Con `DEMO_MODE`, cada lectura del panel, la agenda o la reserva sincroniza la base con la simulación, como mucho una vez por hora: las citas que ya ocurrieron se confirman con `confirmAppointment`, las que no se concretaron quedan pendientes hasta caducar y aparecen reservas nuevas. Sin cron y sin duplicados. El seed la crea de entrada.
 
 ## Fechas: "hora de pared en UTC"
 

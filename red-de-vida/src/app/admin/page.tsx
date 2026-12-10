@@ -11,8 +11,8 @@ import { getPendingAppointments, requireAdminUser } from "@/server/dal";
 export const metadata: Metadata = { title: "Administración", robots: { index: false } };
 
 async function Content() {
-  const { readOnly } = await requireAdminUser();
-  const appointments = await getPendingAppointments({ readOnly });
+  const { demoMode } = await requireAdminUser();
+  const appointments = await getPendingAppointments({ demoMode });
   const today = todayKey();
 
   const byDay = new Map<string, typeof appointments>();
@@ -29,15 +29,15 @@ async function Content() {
 
   return (
     <>
-      {readOnly && (
+      {demoMode && (
         <Alert tone="info" className="mb-6">
           <p className="flex items-center gap-2 font-semibold">
             <Eye aria-hidden className="size-4" />
-            Modo demostración: solo lectura
+            Modo demostración: eres administrador
           </p>
           <p className="mt-1">
-            Así ve el panel un administrador. Puedes recorrerlo, pero las acciones están desactivadas y los datos de personas
-            reales aparecen ocultos.
+            Confirma o cancela citas de los donantes ficticios y mira cómo cambian sus puntos y la agenda. Si aparece alguna
+            persona real, sus datos están ocultos y su cita bloqueada. Cada día llegan reservas nuevas.
           </p>
         </Alert>
       )}
@@ -83,7 +83,7 @@ async function Content() {
                           {appointment.notes && <p className="mt-1 text-sm text-muted">Nota: {appointment.notes}</p>}
                         </div>
                       </div>
-                      {readOnly ? (
+                      {appointment.locked ? (
                         <ReadOnlyActions />
                       ) : (
                         <div className="flex shrink-0 gap-2">

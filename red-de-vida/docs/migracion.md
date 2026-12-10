@@ -35,8 +35,8 @@ Mismas rutas y mismo sobre JSON (`{ status, message, payload }`). Lo que cambia 
 | `GET /api/appointments`, `GET /api/donations` | Público | Administrador |
 | `POST /api/appointments` | Público | Con sesión. Se ignora `userId` del cuerpo |
 | `GET /api/appointments/nearest` | No existía | Nuevo, con sesión. Primer turno libre por institución, sin datos de otras citas |
-| `PUT /api/appointments/:id/cancel` | Público | Dueño de la cita o administrador |
-| `PUT /api/appointments/:id/confirm` | Público | Administrador |
+| `PUT /api/appointments/:id/cancel` | Público | Dueño de la cita, administrador o cuenta demo si la cita es de un donante ficticio |
+| `PUT /api/appointments/:id/confirm` | Público | Administrador, o cuenta demo si la cita es de un donante ficticio |
 | `GET /demo` | No existía | Nuevo. Crea una cuenta demo e inicia sesión (ver reglas de negocio) |
 | `POST /api/demo/appointments/:id/complete` | No existía | Nuevo. Solo una cuenta demo, sobre su propia cita pendiente |
 

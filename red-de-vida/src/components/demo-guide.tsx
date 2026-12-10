@@ -12,7 +12,7 @@ export function DemoGuide({ donations, hasPending }: { donations: number; hasPen
   const steps = [
     { done: hasPending || simulated, text: "Agenda una cita en cualquier sede", href: "/agendar", action: "Agendar" },
     { done: simulated, text: "Simula que asististe y mira cómo se desbloquea la medalla 3", href: "#mi-cita", action: "Ir a mi cita" },
-    { done: false, text: "Recorre el panel de administración, en solo lectura", href: "/admin", action: "Ver panel" },
+    { done: false, text: "Pasa al panel de administración y confirma citas de donantes ficticios", href: "/admin", action: "Ir al panel" },
   ];
 
   return (

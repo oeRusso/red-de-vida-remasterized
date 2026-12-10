@@ -152,15 +152,27 @@ if (entry.headers.get("location") === "/login?demo=off") {
   const otherBook = await other("/api/appointments", { method: "POST", body: { institutionId, appointmentDate: pendingDate } });
   check("otro donante agenda (para el panel)", otherBook.status === 201, otherBook.text);
   const panel = await visitor("/admin");
-  check("demo ve el panel en solo lectura", panel.status === 200 && panel.text.includes("solo lectura"), `${panel.status}`);
+  check("demo entra al panel como administrador", panel.status === 200 && panel.text.includes("eres administrador"), `${panel.status}`);
   check("el panel demo oculta emails reales", !panel.text.includes(`other${stamp}@mail.com`) && panel.text.includes("o***@m***.com"));
+  check("el panel demo muestra la población ficticia", /donante\d+@reddevida\.test/.test(panel.text));
 
   const otherAppt = otherBook.json?.payload?._id ?? fakeId;
-  check("demo no confirma → 403", (await visitor(`/api/appointments/${otherAppt}/confirm`, { method: "PUT" })).status === 403);
+  check("demo no confirma citas de personas reales → 403", (await visitor(`/api/appointments/${otherAppt}/confirm`, { method: "PUT" })).status === 403);
+  check("demo no cancela citas de personas reales → 403", (await visitor(`/api/appointments/${otherAppt}/cancel`, { method: "PUT" })).status === 403);
   check("demo no lista usuarios → 403", (await visitor("/api/users")).status === 403);
   check("demo no borra sedes → 403", (await visitor(`/api/institutions/${institutionId}`, { method: "DELETE" })).status === 403);
   check("demo no simula citas ajenas → 404", (await visitor(`/api/demo/appointments/${otherAppt}/complete`, { method: "POST" })).status === 404);
   check("un donante real no simula → 403", (await other(`/api/demo/appointments/${otherAppt}/complete`, { method: "POST" })).status === 403);
+
+  // Como administrador demo, sobre un donante ficticio: confirma y suma la donación.
+  const fictional = (await admin("/api/appointments")).json?.payload?.find((a) => a.status === "Pending" && /^donante\d+@reddevida\.test$/.test(a.userId?.email ?? ""));
+  if (fictional) {
+    const confirmed = await visitor(`/api/appointments/${fictional._id}/confirm`, { method: "PUT" });
+    check("demo confirma la cita de un donante ficticio", confirmed.status === 200 && confirmed.json.payload.donation, confirmed.text.slice(0, 200));
+    check("un donante real no confirma citas ficticias → 403", (await other(`/api/appointments/${fictional._id}/confirm`, { method: "PUT" })).status === 403);
+  } else {
+    check("hay citas ficticias pendientes (seed con población)", false, "sin citas de donanteN@reddevida.test");
+  }
   await other(`/api/appointments/${otherAppt}/cancel`, { method: "PUT" });
 }
 

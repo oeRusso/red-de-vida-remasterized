@@ -102,7 +102,7 @@ export function SiteNav({ user }: Props) {
         { href: "/premios", label: "Premios" },
         { href: "/instituciones", label: "Dónde donar" },
         ...(user.isAdmin ? [{ href: "/admin", label: "Administración" }] : []),
-        ...(user.isDemo && !user.isAdmin ? [{ href: "/admin", label: "Panel admin (solo lectura)" }] : []),
+        ...(user.isDemo && !user.isAdmin ? [{ href: "/admin", label: "Panel admin (demo)" }] : []),
       ]
     : [
         { href: "/instituciones", label: "Dónde donar" },

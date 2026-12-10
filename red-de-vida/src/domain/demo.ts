@@ -20,7 +20,7 @@ export const isDemoEmail = (email: string) => email.toLowerCase().endsWith(`@${D
 /** Cuentas del seed y de la demo: todas inventadas, se pueden mostrar sin enmascarar. */
 export const isFictionalEmail = (email: string) => /@([a-z0-9-]+\.)*reddevida\.test$/i.test(email);
 
-/** `maria.perez@gmail.com` → `m***@g***.com`. Para el panel de solo lectura. */
+/** `maria.perez@gmail.com` → `m***@g***.com`. Para el panel en modo demo. */
 export function maskEmail(email: string) {
   const [user, domain] = email.split("@");
   if (!user || !domain) return "***";

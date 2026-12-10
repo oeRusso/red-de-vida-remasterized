@@ -1,22 +1,15 @@
 import "server-only";
 import { randomBytes, randomInt } from "node:crypto";
 import mongoose from "mongoose";
-import { DEMO_DONATION_MONTHS_AGO, DEMO_EMAIL_DOMAIN, DEMO_EMAIL_PATTERN, DEMO_EMAIL_PREFIX, DEMO_TTL_HOURS, isDemoEmail } from "@/domain/demo";
-import {
-  addDays,
-  addMonths,
-  type BloodType,
-  type Gender,
-  type OperatingHours,
-  POINTS_PER_DONATION,
-  slotsForDate,
-  slotToDate,
-  todayKey,
-} from "@/domain/rules";
+import { DEMO_EMAIL_DOMAIN, DEMO_EMAIL_PATTERN, DEMO_EMAIL_PREFIX, DEMO_TTL_HOURS, isDemoEmail, isFictionalEmail } from "@/domain/demo";
+import { BLOOD_TYPE_WEIGHTS, FIRST_NAMES, LAST_NAMES } from "@/domain/demo-population";
+import { addMonths, todayKey } from "@/domain/rules";
 import { connectDB } from "../db";
+import { addStarterHistory } from "../demo-population";
 import { DomainError } from "../errors";
-import { Appointment, Award, Donation, Institution, User } from "../models";
+import { Appointment, Institution, User } from "../models";
 import { confirmAppointment } from "./appointments";
+import { ensureDemoActivity } from "./demo-activity";
 import { deleteUser } from "./users";
 
 /*
@@ -24,19 +17,6 @@ import { deleteUser } from "./users";
  * puntos, nivel y medallas, y a una donación de la medalla 3: puede agendar, simular que
  * asistió y ver cómo se desbloquea.
  */
-
-const CANCELLED_MONTHS_AGO = 7;
-
-const FIRST_NAMES: Record<Gender, string[]> = {
-  Female: ["Lucía", "Martina", "Valentina", "Camila", "Julieta", "Sofía", "Florencia", "Agustina"],
-  Male: ["Tomás", "Mateo", "Joaquín", "Facundo", "Nicolás", "Santiago", "Lautaro", "Bruno"],
-};
-const LAST_NAMES = ["Ferreyra", "Quiroga", "Medina", "Acosta", "Benítez", "Sosa", "Ríos", "Molina", "Herrera", "Godoy"];
-
-/** Proporciones aproximadas de la población: la demo muestra sobre todo grupos frecuentes. */
-const BLOOD_TYPE_WEIGHTS: [BloodType, number][] = [
-  ["O+", 45], ["A+", 30], ["B+", 9], ["O-", 5], ["A-", 4], ["AB+", 4], ["B-", 2], ["AB-", 1],
-];
 
 const pick = <T,>(items: readonly T[]) => items[randomInt(items.length)];
 
@@ -49,22 +29,9 @@ function pickWeighted<T>(entries: [T, number][]): T {
   return entries[0][0];
 }
 
-type InstitutionLite = { _id: mongoose.Types.ObjectId; operatingHours: OperatingHours };
-
-/** Primer día abierto desde `dateKey` y un turno de la mañana, para que la fecha sea creíble. */
-function openSlot(institution: InstitutionLite, dateKey: string) {
-  for (let offset = 0; offset < 7; offset++) {
-    const day = addDays(dateKey, offset);
-    const slots = slotsForDate(institution.operatingHours, day);
-    if (slots.length > 0) return slotToDate(day, pick(slots.slice(0, 6)));
-  }
-  return slotToDate(dateKey, "09:00");
-}
-
 export async function createDemoDonor() {
   await connectDB();
-  const institutions = (await Institution.find().select("operatingHours").limit(10).lean()) as unknown as InstitutionLite[];
-  if (institutions.length === 0) throw new DomainError(503, "La demo todavía no tiene sedes cargadas.");
+  if (!(await Institution.exists({}))) throw new DomainError(503, "La demo todavía no tiene sedes cargadas.");
 
   const today = todayKey();
   const gender = pick(["Female", "Male"] as const);
@@ -79,64 +46,9 @@ export async function createDemoDonor() {
     bloodType: pickWeighted(BLOOD_TYPE_WEIGHTS),
     diseases: [],
   });
-
-  type Ref = mongoose.Types.ObjectId;
-  const donations: { _id: Ref; userId: Ref; institutionId: Ref; donationDate: Date; bloodType: string; notes: string }[] = [];
-  const appointments: { _id: Ref; userId: Ref; institutionId: Ref; appointmentDate: Date; status: string }[] = [];
-  for (const monthsAgo of DEMO_DONATION_MONTHS_AGO) {
-    const institution = pick(institutions);
-    const date = openSlot(institution, addMonths(today, -monthsAgo));
-    const appointment = { _id: new mongoose.Types.ObjectId(), userId: user._id, institutionId: institution._id, appointmentDate: date, status: "Completed" };
-    appointments.push(appointment);
-    donations.push({
-      _id: new mongoose.Types.ObjectId(),
-      userId: user._id,
-      institutionId: institution._id,
-      donationDate: date,
-      bloodType: user.bloodType,
-      notes: "Donación completada exitosamente",
-    });
-  }
-  const cancelledAt = pick(institutions);
-  appointments.push({
-    _id: new mongoose.Types.ObjectId(),
-    userId: user._id,
-    institutionId: cancelledAt._id,
-    appointmentDate: openSlot(cancelledAt, addMonths(today, -CANCELLED_MONTHS_AGO)),
-    status: "Cancelled",
-  });
-  appointments.sort((a, b) => a.appointmentDate.getTime() - b.appointmentDate.getTime());
-
-  const totalPoints = donations.length * POINTS_PER_DONATION;
-  const awards = await Award.find({ pointsRequired: { $lte: totalPoints } }).select("_id").lean();
-
-  await Promise.all([
-    Appointment.insertMany(appointments),
-    Donation.insertMany(donations),
-    ...institutions.map((institution) =>
-      Institution.updateOne(
-        { _id: institution._id },
-        {
-          $push: {
-            appointments: { $each: appointments.filter((a) => a.institutionId.equals(institution._id)).map((a) => a._id) },
-            donations: { $each: donations.filter((d) => d.institutionId.equals(institution._id)).map((d) => d._id) },
-          },
-        },
-      ),
-    ),
-    User.updateOne(
-      { _id: user._id },
-      {
-        $set: {
-          appointments: appointments.map((a) => a._id),
-          donations: donations.map((d) => d._id),
-          awards: awards.map((award) => award._id),
-          totalPoints,
-        },
-      },
-    ),
-  ]);
-
+  await addStarterHistory(user, today);
+  // La primera visita también pone en marcha la población ficticia del día.
+  await ensureDemoActivity();
   return { id: String(user._id), email: user.email };
 }
 
@@ -183,4 +95,17 @@ export async function completeDemoAppointment(userId: string, appointmentId: str
   // confirmAppointment lanza si la cita cambió entretanto; esto solo acota el tipo.
   if (!result) throw new DomainError(409, "La cita ya fue completada o cancelada.");
   return result;
+}
+
+/**
+ * La cuenta demo también hace de administradora, pero solo sobre datos inventados: citas
+ * de donantes ficticios o de cuentas demo. Las de personas reales quedan fuera.
+ */
+export async function demoCanManageAppointment(userId: string, appointmentId: string) {
+  if (!mongoose.isValidObjectId(appointmentId) || !(await isDemoUser(userId))) return false;
+  const appointment = await Appointment.findById(appointmentId)
+    .select("userId")
+    .populate<{ userId: { email: string } | null }>("userId", "email")
+    .lean();
+  return Boolean(appointment?.userId && isFictionalEmail(appointment.userId.email));
 }

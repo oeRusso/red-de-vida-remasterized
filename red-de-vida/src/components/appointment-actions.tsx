@@ -41,7 +41,7 @@ export function ConfirmAppointmentButton({ id, donor }: { id: string; donor: str
 }
 
 /**
- * Panel en modo demo: los botones se ven, pero no actúan. `aria-disabled` en vez de
+ * Panel en modo demo, cita de una persona real: los botones se ven, pero no actúan. `aria-disabled` en vez de
  * `disabled` para que sigan recibiendo foco y el lector de pantalla lea el motivo.
  */
 export function ReadOnlyActions() {
@@ -57,7 +57,7 @@ export function ReadOnlyActions() {
         </Button>
       </div>
       <p id={reason} className="text-xs text-muted">
-        Desactivado en la demo
+        Persona real: bloqueada en la demo
       </p>
     </div>
   );
