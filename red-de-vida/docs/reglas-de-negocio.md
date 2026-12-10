@@ -170,6 +170,40 @@ Fuentes, revisadas en noviembre de 2026:
 - [Centro Regional de Hemodonación de Murcia](https://www.murciasalud.es/web/centro-regional-de-hemodonacion/que-es-la-sangre) y [HHS](https://www.hhs.gov/givingequalsliving/sites/default/files/2022-09/HHS-OIDP-Tipos_de_donacio%CC%81n_sangre.pdf): conservación de componentes. No hay fuente argentina; el plazo exacto depende de cada centro.
 - La duración total de "hasta 1 hora" viene del [Manual MSD](https://www.msdmanuals.com/es/hogar/trastornos-de-la-sangre/transfusión-de-sangre/proceso-de-donación-de-sangre): la guía del Ministerio solo da la duración de la extracción.
 
+## Analizadores del panel
+
+El panel de administración tiene tres vistas: Citas, Reservas y Riesgo de ausencia. Todo se calcula dentro de la app con los datos de la base, sin servicios externos; solo el resumen escrito usa la IA local.
+
+### Riesgo de ausencia
+
+- **Qué predice:** que una cita pendiente no termine en donación. La base no distingue una ausencia de una cancelación (las dos quedan `Cancelled`), así que se predicen juntas.
+- **Modelo:** regresión logística propia (`domain/ml/logistic.ts`), entrenada con las citas ya resueltas y pasadas. Se reentrena como mucho una vez por hora.
+- **Variables**, todas calculadas con lo que se sabía antes de la cita:
+  - tasa de citas concretadas del donante, suavizada (2 de 3 de partida);
+  - si sería su primera donación;
+  - días entre la reserva y la cita, que salen del timestamp del `_id` de la cita (no hay campo de fecha de reserva);
+  - si es sábado;
+  - si el turno es antes de las 9.
+- **Validación:** el 20 % de las citas, elegido por el id, queda fuera del entrenamiento y mide el AUC que muestra el panel. Para predecir se reentrena con todo.
+- **Pocos datos:** con menos de 50 citas resueltas se usan pesos iniciales fijos y el panel lo dice.
+- **Niveles:** bajo (menos de 20 %), medio (20–34 %) y alto (35 % o más). Cada cita muestra hasta dos razones, solo si empujan hacia la ausencia.
+
+### Reservas por grupo
+
+La base no guarda inventario ni consumo, así que se simula por grupo:
+
+- entra cada donación registrada (una unidad de glóbulos rojos);
+- cada día se usa la demanda del grupo, empezando por lo más viejo;
+- lo que cumple 42 días vence.
+
+La **demanda** es el ritmo de donación de la red en los últimos 90 días, al 95 %, repartido según una proporción de referencia por grupo (O+ 45 %, A+ 30 %, B+ 9 %, O− 6 %, A− 4 %, AB+ 3 %, B− 2 %, AB− 1 %). La **proyección a 14 días** sigue la misma simulación sumando lo que se espera de las citas pendientes: cada una aporta su probabilidad de concretarse según el modelo de riesgo. El estado se decide con la cobertura proyectada: **crítico** con menos de 3 días, **bajo** con menos de 7. La tendencia sale de un suavizado de Holt sobre las donaciones semanales del grupo.
+
+**A quién convocar**, para cada grupo crítico o bajo: donantes que ya pueden volver a donar según el intervalo, sin cita pendiente ni enfermedades registradas. Primero los del mismo grupo y después los que pueden donarle glóbulos rojos, cada tanda ordenada por su tasa de citas concretadas. Hasta cinco por grupo. En la cuenta demo solo aparecen donantes ficticios.
+
+**Resumen e invitación:** a pedido, la IA local redacta un resumen para el equipo y un borrador de invitación con el marcador `{nombre}`. Recibe solo los números por grupo, nunca nombres ni emails. Si no responde, o la invitación no trae el marcador, se usa una plantilla con los mismos datos. No se envía nada: el borrador se copia.
+
+Los valores de demanda y los umbrales son de referencia para una demo ficticia, no una norma de hemoterapia.
+
 ## Dudas abiertas
 
 Reglas que el sistema original no define. Hoy se comportan como se indica, pero son decisiones del negocio.

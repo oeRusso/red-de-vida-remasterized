@@ -32,6 +32,13 @@ Cada pantalla muestra una sola vez la acción que la lleva adelante. Repetirla n
 - El resultado de "¿Puedo donar?" lleva un enlace, no un botón.
 - `Button` y `buttonClass` tienen tres tamaños: `sm` en tarjetas y filas, `md` por defecto y `lg` solo en el hero.
 
+## Panel de administración
+
+- Las vistas Citas, Reservas y Riesgo son enlaces (`/admin?vista=…`) con `aria-current`, no pestañas de JavaScript: cada vista tiene URL propia, se puede compartir y funciona sin hidratar.
+- Las reservas se muestran como una tabla con una barra por fila. La tabla es la vista accesible y la barra solo repite el número de su fila; las marcas verticales señalan los umbrales de 3 y 7 días.
+- Los estados llevan siempre ícono y texto, nunca solo color. "Bajo" usa un ámbar propio (`--color-warning`, `--color-warning-mark`), validado con rojo y verde para daltonismo.
+- El resumen con IA se pide con un botón, nunca al cargar: el modelo corre sin GPU y puede tardar más de 30 segundos. Mientras tanto, la espera se cuenta en segundos.
+
 ## Movimiento
 
 Es una app de salud: el movimiento acompaña y no celebra de más. Por eso no hay confeti, y el efecto propio de la marca sale del tema, no de la moda. No se usan dependencias de animación.

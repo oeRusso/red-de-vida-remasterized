@@ -141,6 +141,14 @@ const pre = await anon("/api/ai/prescreen", { method: "POST", body: { text: "Me 
 check("pre-donación pública → 200 con veredicto", pre.status === 200 && pre.json.payload.result.estado === "apto_desde" && pre.json.payload.profile === null, pre.text.slice(0, 200));
 check("pre-donación texto largo → 400", (await anon("/api/ai/prescreen", { method: "POST", body: { text: "x".repeat(601) } })).status === 400);
 
+// Analizadores: el resumen con IA es de administradores (o de la demo)
+check("resumen de reservas anónimo → 401", (await anon("/api/ai/stock-summary", { method: "POST" })).status === 401);
+check("resumen de reservas de un donante → 403", (await other("/api/ai/stock-summary", { method: "POST" })).status === 403);
+for (const vista of ["reservas", "riesgo"]) {
+  const view = await admin(`/admin?vista=${vista}`);
+  check(`panel admin vista ${vista} → 200`, view.status === 200 && view.text.includes(vista === "reservas" ? "Cobertura por grupo" : "AUC en validación"), `${view.status}`);
+}
+
 // Demo: cuenta propia por visitante y panel de solo lectura (necesita DEMO_MODE=true)
 const visitor = client();
 const entry = await visitor("/demo");
@@ -160,6 +168,9 @@ if (entry.headers.get("location") === "/login?demo=off") {
   check("demo entra al panel como administrador", panel.status === 200 && panel.text.includes("eres administrador"), `${panel.status}`);
   check("el panel demo oculta emails reales", !panel.text.includes(`other${stamp}@mail.com`) && panel.text.includes("o***@m***.com"));
   check("el panel demo muestra la población ficticia", /donante\d+@reddevida\.test/.test(panel.text));
+  check("el panel demo marca el riesgo de cada cita", /Riesgo (bajo|medio|alto)/.test(panel.text));
+  const stockView = await visitor("/admin?vista=reservas");
+  check("demo ve las reservas sin emails reales", stockView.status === 200 && stockView.text.includes("Cobertura por grupo") && !stockView.text.includes(`other${stamp}@mail.com`));
 
   const otherAppt = otherBook.json?.payload?._id ?? fakeId;
   check("demo no confirma citas de personas reales → 403", (await visitor(`/api/appointments/${otherAppt}/confirm`, { method: "PUT" })).status === 403);

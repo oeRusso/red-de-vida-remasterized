@@ -39,6 +39,8 @@ Mismas rutas y mismo sobre JSON (`{ status, message, payload }`). Lo que cambia 
 | `PUT /api/appointments/:id/confirm` | Público | Administrador, o cuenta demo si la cita es de un donante ficticio |
 | `GET /demo` | No existía | Nuevo. Crea una cuenta demo e inicia sesión (ver reglas de negocio) |
 | `POST /api/demo/appointments/:id/complete` | No existía | Nuevo. Solo una cuenta demo, sobre su propia cita pendiente |
+| `POST /api/ai/prescreen` | No existía | Nuevo, público. 6 pedidos por minuto por IP. No guarda el texto |
+| `POST /api/ai/stock-summary` | No existía | Nuevo. Administrador o cuenta demo; 4 por minuto. El modelo recibe solo números por grupo |
 
 Otros cambios de contrato:
 
