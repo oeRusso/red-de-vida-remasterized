@@ -30,10 +30,21 @@ Viven en `~/reddevida/.env` (permisos 600). La plantilla es `.env.production.exa
 | `MONGO_PASSWORD`, `JWT_SECRET`, `SEED_ADMIN_PASSWORD` | Se generan en el VPS con `openssl rand -hex 32`, sin mostrarlas. |
 | `ADMIN_USER_IDS` | La imprime el seed. |
 | `TUNNEL_TOKEN` | Esteban, sin que se vea en pantalla. |
+| `OLLAMA_URL`, `OLLAMA_MODEL` | No son secretos. Apuntan al Ollama de DocuMind (`http://ollama:11434`, `llama3.2:3b`). Vacío, la pre-donación usa palabras clave. |
 | `DEMO_MODE`, `DEMO_MAX_ACTIVE` | No son secretos. `DEMO_MODE=true` habilita `/demo`, la entrada sin registro que usa el portfolio. |
 
 `MONGO_PASSWORD` solo vale la primera vez que arranca `mongo`, con el volumen vacío.
 Cambiarla después exige cambiarla también dentro de la base.
+
+## IA: el Ollama de DocuMind
+
+La pre-donación usa el Ollama que ya corre DocuMind, con el mismo modelo (`llama3.2:3b`): no suma RAM. Los dos compose comparten una red externa, `ollama-shared`, a la que DocuMind conecta **solo** su servicio `ollama`. Se crea una vez, antes de levantar cualquiera de los dos:
+
+```bash
+docker network create ollama-shared
+```
+
+Si DocuMind está caído o lento, Red de Vida sigue funcionando con el extractor por palabras clave. Para probar que llega: `docker compose exec web wget -qO- http://ollama:11434/api/version`.
 
 ## Primera instalación
 

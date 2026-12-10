@@ -136,6 +136,11 @@ const home = await anon("/");
 check("cabeceras de seguridad", home.headers.get("x-content-type-options") === "nosniff" && home.headers.get("content-security-policy")?.includes("frame-ancestors"));
 check("sin x-powered-by", !home.headers.get("x-powered-by"));
 
+// Pre-donación: pública, valida el largo y no necesita la IA para responder
+const pre = await anon("/api/ai/prescreen", { method: "POST", body: { text: "Me hice un tatuaje hace 2 meses" } });
+check("pre-donación pública → 200 con veredicto", pre.status === 200 && pre.json.payload.result.estado === "apto_desde" && pre.json.payload.profile === null, pre.text.slice(0, 200));
+check("pre-donación texto largo → 400", (await anon("/api/ai/prescreen", { method: "POST", body: { text: "x".repeat(601) } })).status === 400);
+
 // Demo: cuenta propia por visitante y panel de solo lectura (necesita DEMO_MODE=true)
 const visitor = client();
 const entry = await visitor("/demo");

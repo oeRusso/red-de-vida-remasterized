@@ -133,6 +133,37 @@ Quien llega desde el portfolio entra por `/demo`, sin registrarse. Solo funciona
 
 `src/lib/donation-guide.ts` reúne lo que la app le cuenta al donante sobre la visita, los estudios y los cuidados. Es informativo: no cambia ninguna regla de reserva. "¿Puedo donar?" también es orientativo y no bloquea nada.
 
+## Pre-donación con IA
+
+"¿Puedo donar?" tiene dos formas: el cuestionario rápido de siempre y un texto libre ("me hice un piercing hace 3 meses y tomo ibuprofeno"). El objetivo es que nadie viaje a la sede para enterarse ahí de que tenía que esperar.
+
+1. **El modelo solo extrae datos.** El Ollama del VPS (`OLLAMA_URL`, modelo `OLLAMA_MODEL`) devuelve JSON con un esquema fijo: edad, peso y factores con su tipo, si siguen ahora y cuánto hace (cantidad y unidad; la resta de fechas se hace en código).
+2. **Un control corrige** la confusión típica entre medicamentos y antibióticos usando el detalle que citó el propio modelo (`reconcileFacts`).
+3. **Reglas fijas deciden** (`evaluatePrescreen` en `src/domain/prescreen.ts`): `apto`, `apto_desde` con fecha, `consultar` o `no_apto`, con sus motivos. Gana el más grave, y la fecha es la más lejana.
+4. **La persona corrige.** "Esto entendí" muestra los datos extraídos, que se pueden editar, quitar o agregar; el veredicto se recalcula en el navegador con las mismas reglas.
+5. **Con sesión**, el perfil manda sobre el texto: edad, última donación del historial (con el intervalo de su género) y enfermedades registradas.
+
+Si el modelo no está configurado, no responde a tiempo (`OLLAMA_TIMEOUT_MS`, 25 s), está ocupado (1 pedido en curso y 3 en cola) o devuelve algo fuera del esquema, se usa un extractor por palabras clave (`extractHeuristic`) y la pantalla lo indica. El texto es información de salud: no se guarda ni se escribe en logs, y la caché en memoria usa su hash. Límite: 6 consultas por minuto por IP y 600 caracteres.
+
+| Factor | Regla orientativa |
+| --- | --- |
+| Tatuaje, piercing o maquillaje permanente | 12 meses |
+| Embarazo en curso | No dona |
+| Parto, cesárea o pérdida de embarazo | 12 meses |
+| Fiebre, gripe o infección | 14 días desde la recuperación |
+| Antibióticos | 7 días desde la última dosis |
+| Extracción o tratamiento dental | 7 días |
+| Cirugía | 6 meses |
+| Endoscopía o colonoscopía | 12 meses |
+| Transfusión recibida | 12 meses |
+| Vacuna | 28 días (la espera más larga) |
+| Viaje a zona con paludismo o dengue, otro medicamento, enfermedad crónica | Consultar en la sede |
+| Hepatitis B o C, VIH o Chagas | No dona |
+| Donación de sangre | 3 meses (hombres) o 4 (mujeres) |
+| Peso menor a 50 kg, edad fuera de 18 a 75 | No dona |
+
+Los plazos son redondos y conservadores para una demo ficticia: no son una norma sanitaria.
+
 Fuentes, revisadas en noviembre de 2026:
 
 - [Cómo donar sangre](https://www.argentina.gob.ar/salud/donarsangre/como) y [Quiénes pueden donar](https://www.argentina.gob.ar/salud/donarsangre/quienes), del Ministerio de Salud: preparación, pasos, estudios obligatorios, cuidados y exclusiones.
