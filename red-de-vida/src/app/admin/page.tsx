@@ -1,9 +1,9 @@
-import { CalendarClock, ClipboardList, Hourglass } from "lucide-react";
+import { CalendarClock, ClipboardList, Eye, Hourglass } from "lucide-react";
 import type { Metadata } from "next";
-import { CancelAppointmentButton, ConfirmAppointmentButton } from "@/components/appointment-actions";
+import { CancelAppointmentButton, ConfirmAppointmentButton, ReadOnlyActions } from "@/components/appointment-actions";
 import { CountUp } from "@/components/motion/count-up";
 import { PageTransition, SuspenseReveal } from "@/components/motion/transitions";
-import { Card, PageHeading, PageSkeleton } from "@/components/ui";
+import { Alert, Card, PageHeading, PageSkeleton } from "@/components/ui";
 import { toDateKey, todayKey } from "@/domain/rules";
 import { formatTime, formatWeekday } from "@/lib/format";
 import { getPendingAppointments, requireAdminUser } from "@/server/dal";
@@ -11,8 +11,8 @@ import { getPendingAppointments, requireAdminUser } from "@/server/dal";
 export const metadata: Metadata = { title: "Administración", robots: { index: false } };
 
 async function Content() {
-  await requireAdminUser();
-  const appointments = await getPendingAppointments();
+  const { readOnly } = await requireAdminUser();
+  const appointments = await getPendingAppointments({ readOnly });
   const today = todayKey();
 
   const byDay = new Map<string, typeof appointments>();
@@ -29,6 +29,18 @@ async function Content() {
 
   return (
     <>
+      {readOnly && (
+        <Alert tone="info" className="mb-6">
+          <p className="flex items-center gap-2 font-semibold">
+            <Eye aria-hidden className="size-4" />
+            Modo demostración: solo lectura
+          </p>
+          <p className="mt-1">
+            Así ve el panel un administrador. Puedes recorrerlo, pero las acciones están desactivadas y los datos de personas
+            reales aparecen ocultos.
+          </p>
+        </Alert>
+      )}
       <dl className="mb-8 grid gap-4 sm:grid-cols-3">
         {summary.map(({ icon: Icon, label, value }) => (
           <div key={label} className="flex items-center gap-4 rounded-3xl border border-line bg-surface p-5 shadow-card">
@@ -71,10 +83,14 @@ async function Content() {
                           {appointment.notes && <p className="mt-1 text-sm text-muted">Nota: {appointment.notes}</p>}
                         </div>
                       </div>
-                      <div className="flex shrink-0 gap-2">
-                        <ConfirmAppointmentButton id={appointment.id} donor={appointment.donorName} />
-                        <CancelAppointmentButton id={appointment.id} compact />
-                      </div>
+                      {readOnly ? (
+                        <ReadOnlyActions />
+                      ) : (
+                        <div className="flex shrink-0 gap-2">
+                          <ConfirmAppointmentButton id={appointment.id} donor={appointment.donorName} />
+                          <CancelAppointmentButton id={appointment.id} compact />
+                        </div>
+                      )}
                     </Card>
                   </li>
                 ))}

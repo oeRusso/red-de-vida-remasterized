@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { ConfirmDialog } from "./confirm-dialog";
 import { buttonClass, cn } from "./ui";
 
-type Props = { user: { firstName: string; isAdmin: boolean } | null };
+type Props = { user: { firstName: string; isAdmin: boolean; isDemo: boolean } | null };
 
 /** Pantallas donde ya hay una acción propia que haría redundante el botón del encabezado. */
 const NO_BOOK_LINK = ["/agendar", "/login", "/registro", "/premios"];
@@ -102,6 +102,7 @@ export function SiteNav({ user }: Props) {
         { href: "/premios", label: "Premios" },
         { href: "/instituciones", label: "Dónde donar" },
         ...(user.isAdmin ? [{ href: "/admin", label: "Administración" }] : []),
+        ...(user.isDemo && !user.isAdmin ? [{ href: "/admin", label: "Panel admin (solo lectura)" }] : []),
       ]
     : [
         { href: "/instituciones", label: "Dónde donar" },
@@ -110,7 +111,7 @@ export function SiteNav({ user }: Props) {
 
   const renderLinks = (items: typeof links) =>
     items.map((link) => (
-      <Link key={link.href} href={link.href} onClick={() => setOpen(false)} className={linkClass(pathname === link.href)}>
+      <Link key={link.href} href={link.href} onClick={() => setOpen(false)} aria-current={pathname === link.href ? "page" : undefined} className={linkClass(pathname === link.href)}>
         {link.label}
       </Link>
     ));
@@ -139,9 +140,16 @@ export function SiteNav({ user }: Props) {
     </Link>
   );
 
+  const demoBadge = user?.isDemo && (
+    <span className="rounded-full bg-info-soft px-3 py-1 text-xs font-bold whitespace-nowrap text-info">
+      Demo · se borra en 24 h
+    </span>
+  );
+
   return (
     <>
       <nav aria-label="Principal" className="hidden items-center gap-1 lg:flex">
+        {demoBadge && <span className="mr-2">{demoBadge}</span>}
         {renderLinks(links)}
         {loginLink}
         {showBookLink && !(pathname === "/" && heroCtaVisible) && <span className="ml-2 animate-rise">{bookLink}</span>}
@@ -165,6 +173,7 @@ export function SiteNav({ user }: Props) {
           aria-label="Principal móvil"
           className="absolute inset-x-0 top-full z-20 flex flex-col gap-1 border-b border-line bg-surface p-4 shadow-card lg:hidden"
         >
+          {demoBadge && <span className="mb-2 self-start">{demoBadge}</span>}
           {renderLinks(user ? [...links, { href: "/perfil", label: "Mi perfil" }] : links)}
           {loginLink}
           {showBookLink && <div className="mt-2 grid">{bookLink}</div>}

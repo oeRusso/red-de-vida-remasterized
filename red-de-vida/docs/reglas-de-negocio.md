@@ -11,6 +11,7 @@ Cada regla indica dónde vivía en el sistema original y dónde vive ahora. El c
 | Visitante | Ver la landing, registrarse, iniciar sesión. |
 | Donante | Gestionar su perfil, agendar y cancelar sus citas, ver su historial y medallas, eliminar su cuenta. |
 | Administrador | Todo lo anterior sobre cualquier usuario, confirmar citas y gestionar instituciones. |
+| Visitante de la demo | Lo mismo que un donante, con una cuenta propia y temporal. Además puede simular la asistencia a su propia cita y ver el panel de administración en solo lectura. |
 
 El esquema de `User` no tiene roles y la base de datos no se modifica, así que los administradores se listan por `_id` en `ADMIN_USER_IDS`. Se usa el `_id` y no el email porque los emails no se verifican: cualquiera podría registrar un email de la lista.
 
@@ -106,6 +107,18 @@ Eliminar la cuenta borra de forma permanente al usuario, sus citas y sus donacio
 - Tipos: Hospital, Clínica o Banco de Sangre.
 - Una institución con citas o donaciones no se puede eliminar (409): dejaría historial apuntando a nada.
 - Las sedes de ejemplo están en `src/domain/institution-directory.ts`. El único servicio externo es el mapa integrado de Google Maps, que recibe la dirección de la sede.
+
+## Cuenta de demostración
+
+Quien llega desde el portfolio entra por `/demo`, sin registrarse. Solo funciona con `DEMO_MODE=true`; si no, vuelve al login con un aviso.
+
+- **Una cuenta por visitante.** `/demo` crea un donante ficticio con email `visitante-<hex>@demo.reddevida.test` y una contraseña aleatoria que nadie conoce, e inicia su sesión. Si ya hay una sesión demo válida, no crea otra.
+- **Con historia.** Nace con 6 donaciones (la última hace unos 5 meses, así que puede agendar), 180 puntos, nivel 2, las medallas 1 y 2, y una cita pasada cancelada. Está a una donación de la medalla 3.
+- **Simular la asistencia.** En la demo no hay un administrador que confirme, así que la cuenta demo puede confirmar su propia cita pendiente (`POST /api/demo/appointments/:id/complete`). Hace lo mismo que confirmar: crea la donación, suma 30 puntos y otorga medallas. La donación queda con la fecha de la cita, aunque sea futura.
+- **Dura 24 h.** La antigüedad sale del `_id` (el esquema no tiene fecha de alta). Las vencidas se borran, con citas y donaciones, cada vez que alguien entra por `/demo`: no hay proceso programado, igual que con la caducidad de citas.
+- **El email no se cambia** en una cuenta demo, porque es lo que permite purgarla. Y nadie puede registrarse ni pasar su email a `@demo.reddevida.test`.
+- **Límites.** 5 cuentas por IP por hora y un tope de `DEMO_MAX_ACTIVE` cuentas abiertas (300 por omisión). `robots.txt` excluye `/demo`.
+- **Panel en solo lectura.** La cuenta demo ve `/admin` con las acciones desactivadas. Los datos de personas que no son ficticias (emails fuera de `reddevida.test`) aparecen enmascarados: `m***@g***.com` y apellido con inicial. Las rutas de la API de administración siguen exigiendo un administrador: la demo no las puede usar ni para leer.
 
 ## Fechas: "hora de pared en UTC"
 

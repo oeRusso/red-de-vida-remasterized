@@ -136,6 +136,34 @@ const home = await anon("/");
 check("cabeceras de seguridad", home.headers.get("x-content-type-options") === "nosniff" && home.headers.get("content-security-policy")?.includes("frame-ancestors"));
 check("sin x-powered-by", !home.headers.get("x-powered-by"));
 
+// Demo: cuenta propia por visitante y panel de solo lectura (necesita DEMO_MODE=true)
+const visitor = client();
+const entry = await visitor("/demo");
+if (entry.headers.get("location") === "/login?demo=off") {
+  console.log("--   demo deshabilitada (DEMO_MODE): se omiten sus pruebas");
+} else {
+  check("/demo crea la cuenta y redirige al panel", entry.status === 303 && entry.headers.get("location") === "/premios?bienvenida=demo" && /HttpOnly/i.test(entry.setCookie ?? ""), `${entry.status} ${entry.headers.get("location")}`);
+  const back = await visitor("/demo");
+  check("/demo con sesión demo no crea otra", back.status === 303 && back.headers.get("location") === "/premios" && !back.setCookie, `${back.status} ${back.headers.get("location")}`);
+  const demoPage = await visitor("/premios");
+  check("la cuenta demo ve su guía", demoPage.status === 200 && demoPage.text.includes("cuenta de demostración"));
+
+  const pendingDate = date.replace(":00:00", ":30:00");
+  const otherBook = await other("/api/appointments", { method: "POST", body: { institutionId, appointmentDate: pendingDate } });
+  check("otro donante agenda (para el panel)", otherBook.status === 201, otherBook.text);
+  const panel = await visitor("/admin");
+  check("demo ve el panel en solo lectura", panel.status === 200 && panel.text.includes("solo lectura"), `${panel.status}`);
+  check("el panel demo oculta emails reales", !panel.text.includes(`other${stamp}@mail.com`) && panel.text.includes("o***@m***.com"));
+
+  const otherAppt = otherBook.json?.payload?._id ?? fakeId;
+  check("demo no confirma → 403", (await visitor(`/api/appointments/${otherAppt}/confirm`, { method: "PUT" })).status === 403);
+  check("demo no lista usuarios → 403", (await visitor("/api/users")).status === 403);
+  check("demo no borra sedes → 403", (await visitor(`/api/institutions/${institutionId}`, { method: "DELETE" })).status === 403);
+  check("demo no simula citas ajenas → 404", (await visitor(`/api/demo/appointments/${otherAppt}/complete`, { method: "POST" })).status === 404);
+  check("un donante real no simula → 403", (await other(`/api/demo/appointments/${otherAppt}/complete`, { method: "POST" })).status === 403);
+  await other(`/api/appointments/${otherAppt}/cancel`, { method: "PUT" });
+}
+
 // Baja
 const del = await donor(`/api/users/${donorId}`, { method: "DELETE" });
 check("baja propia → 200", del.status === 200, del.text);

@@ -30,6 +30,7 @@ Viven en `~/reddevida/.env` (permisos 600). La plantilla es `.env.production.exa
 | `MONGO_PASSWORD`, `JWT_SECRET`, `SEED_ADMIN_PASSWORD` | Se generan en el VPS con `openssl rand -hex 32`, sin mostrarlas. |
 | `ADMIN_USER_IDS` | La imprime el seed. |
 | `TUNNEL_TOKEN` | Esteban, sin que se vea en pantalla. |
+| `DEMO_MODE`, `DEMO_MAX_ACTIVE` | No son secretos. `DEMO_MODE=true` habilita `/demo`, la entrada sin registro que usa el portfolio. |
 
 `MONGO_PASSWORD` solo vale la primera vez que arranca `mongo`, con el volumen vacío.
 Cambiarla después exige cambiarla también dentro de la base.

@@ -1,6 +1,7 @@
 import "server-only";
 import bcrypt from "bcryptjs";
 import type { z } from "zod";
+import { isDemoEmail } from "@/domain/demo";
 import type { loginSchema, profileUpdateSchema, registerSchema } from "@/domain/schemas";
 import { connectDB } from "../db";
 import { DomainError, isDuplicateKey } from "../errors";
@@ -71,6 +72,15 @@ export async function findUserDetails(id: string) {
 
 export async function updateUser(id: string, input: z.output<typeof profileUpdateSchema>) {
   await connectDB();
+  const current = await User.findById(id).select("email").lean();
+  if (!current) throw new DomainError(404, "Usuario no encontrado.");
+  // El email de una cuenta demo es lo que permite borrarla a las 24 h: no se puede cambiar.
+  if (isDemoEmail(current.email) && input.email.toLowerCase() !== current.email.toLowerCase()) {
+    throw new DomainError(403, "En la cuenta de demostración el email no se puede cambiar.");
+  }
+  if (!isDemoEmail(current.email) && isDemoEmail(input.email)) {
+    throw new DomainError(400, "Ese dominio está reservado para la demo.");
+  }
   const clash = await User.exists({ email: input.email, _id: { $ne: id } }).collation(CASE_INSENSITIVE);
   if (clash) throw new DomainError(409, EMAIL_TAKEN);
   const user = await User.findByIdAndUpdate(id, input, { returnDocument: "after", runValidators: true }).lean();

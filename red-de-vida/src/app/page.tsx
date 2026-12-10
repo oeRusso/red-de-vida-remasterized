@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { DemoLink } from "@/components/demo-link";
 import type { CSSProperties } from "react";
 import { EligibilityCheck } from "@/components/eligibility-check";
 import { PulseLine } from "@/components/motion/pulse-line";
@@ -156,6 +157,7 @@ export default function HomePage() {
                 ¿Puedo donar?
               </Link>
             </div>
+            <DemoLink className="mt-4 animate-rise [animation-delay:0.28s]" />
             <ul className="mt-8 flex animate-rise flex-wrap gap-x-6 gap-y-2 text-sm font-medium text-muted [animation-delay:0.32s]">
               <li className="flex items-center gap-2">
                 <Clock aria-hidden className="size-4 text-brand" />

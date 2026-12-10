@@ -92,8 +92,23 @@ export function DonorCard({ name, bloodType, donations }: { name: string; bloodT
   );
 }
 
-export function StatsRow({ points, donations, gender, lastDonation }: { points: number; donations: number; gender: Gender; lastDonation?: string }) {
-  const eligible = nextEligibleDate(gender, lastDonation);
+export function StatsRow({
+  points,
+  donations,
+  gender,
+  lastDonation,
+  today,
+}: {
+  points: number;
+  donations: number;
+  gender: Gender;
+  lastDonation?: string;
+  /** `todayKey()` de quien renderiza: aquí no se puede leer la fecha. */
+  today: string;
+}) {
+  const next = nextEligibleDate(gender, lastDonation);
+  // Una fecha ya pasada se lee como "todavía no puedes": se muestra que ya puede.
+  const eligible = next && next > today ? next : null;
   const stats = [
     { label: "Donaciones", value: <CountUp value={donations} /> },
     { label: "Puntos", value: <CountUp value={points} /> },

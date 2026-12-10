@@ -1,6 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { isDemoEmail, isFictionalEmail, maskEmail, maskName } from "@/domain/demo";
 import {
   type AppointmentStatus,
   bookingWindow,
@@ -35,14 +36,26 @@ export type ProfileView = {
   donationCount: number;
 };
 
-const loadCurrentUser = cache(async (): Promise<{ profile: ProfileView; isAdmin: boolean } | null> => {
+export type CurrentUser = {
+  profile: ProfileView;
+  isAdmin: boolean;
+  /** Cuenta temporal de /demo. Sale del email guardado, no del token. */
+  isDemo: boolean;
+  /** Administradores y cuentas demo; estas últimas, en solo lectura. */
+  canViewAdmin: boolean;
+};
+
+const loadCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const session = await getSession();
   if (!session) return null;
   await connectDB();
   const user = await User.findById(session.userId).lean();
   if (!user) return null;
+  const isDemo = isDemoEmail(user.email);
   return {
     isAdmin: session.isAdmin,
+    isDemo,
+    canViewAdmin: session.isAdmin || isDemo,
     profile: {
       id: String(user._id),
       firstName: user.firstName,
@@ -67,10 +80,14 @@ export async function requireUser() {
   return current;
 }
 
+/**
+ * El panel también lo ve una cuenta demo, en solo lectura. Escribir sigue exigiendo
+ * `requireAdmin()` en cada Route Handler: `readOnly` solo decide qué se muestra.
+ */
 export async function requireAdminUser() {
   const current = await requireUser();
-  if (!current.isAdmin) redirect("/premios");
-  return current;
+  if (!current.canViewAdmin) redirect("/premios");
+  return { ...current, readOnly: !current.isAdmin };
 }
 
 export type AppointmentView = {
@@ -152,15 +169,29 @@ export async function getInstitutionOptions(): Promise<InstitutionOption[]> {
   }));
 }
 
-export async function getPendingAppointments() {
+type DonorRef = { firstName: string; lastName: string; email: string };
+
+/**
+ * En solo lectura, quien se registró de verdad aparece enmascarado: el visitante de la
+ * demo no tiene por qué ver datos de otras personas. Las cuentas ficticias se ven enteras.
+ */
+export function donorLabel(donor: DonorRef | null, readOnly: boolean) {
+  if (!donor) return { donorName: "Usuario no disponible", donorEmail: "" };
+  const hide = readOnly && !isFictionalEmail(donor.email);
+  return {
+    donorName: hide ? maskName(donor.firstName, donor.lastName) : `${donor.firstName} ${donor.lastName}`,
+    donorEmail: hide ? maskEmail(donor.email) : donor.email,
+  };
+}
+
+export async function getPendingAppointments({ readOnly }: { readOnly: boolean }) {
   const appointments = await listAppointments({ status: "Pending" });
   return appointments.map((appointment) => {
-    const donor = appointment.userId as unknown as { firstName: string; lastName: string; email: string; bloodType: string } | null;
+    const donor = appointment.userId as unknown as (DonorRef & { bloodType: string }) | null;
     return {
       id: String(appointment._id),
       date: appointment.appointmentDate.toISOString(),
-      donorName: donor ? `${donor.firstName} ${donor.lastName}` : "Usuario no disponible",
-      donorEmail: donor?.email ?? "",
+      ...donorLabel(donor, readOnly),
       bloodType: donor?.bloodType ?? "",
       notes: appointment.notes ?? "",
       ...institutionLabel(appointment.institutionId as unknown as PopulatedInstitution),

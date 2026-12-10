@@ -33,7 +33,9 @@ npm run dev
 
 Pega en `.env.local` la línea `ADMIN_USER_IDS` que imprimió el seed y reinicia el servidor. La app queda en <http://localhost:3000>.
 
-| Cuenta demo | Email | Contraseña |
+La forma más rápida de conocer la app es <http://localhost:3000/demo> (con `DEMO_MODE=true` en `.env.local`): crea una cuenta de donante propia, con donaciones y medallas, que se borra a las 24 h. En producción es <https://reddevida.esteban-russo.com/demo>.
+
+| Cuenta del seed | Email | Contraseña |
 | --- | --- | --- |
 | Donante | `demo@reddevida.test` | `Demo1234` |
 | Administrador | `admin@reddevida.test` | `Admin1234` |

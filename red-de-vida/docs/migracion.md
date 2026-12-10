@@ -37,13 +37,15 @@ Mismas rutas y mismo sobre JSON (`{ status, message, payload }`). Lo que cambia 
 | `GET /api/appointments/nearest` | No existía | Nuevo, con sesión. Primer turno libre por institución, sin datos de otras citas |
 | `PUT /api/appointments/:id/cancel` | Público | Dueño de la cita o administrador |
 | `PUT /api/appointments/:id/confirm` | Público | Administrador |
+| `GET /demo` | No existía | Nuevo. Crea una cuenta demo e inicia sesión (ver reglas de negocio) |
+| `POST /api/demo/appointments/:id/complete` | No existía | Nuevo. Solo una cuenta demo, sobre su propia cita pendiente |
 
 Otros cambios de contrato:
 
 - El login responde con una cookie `httpOnly` en lugar de un token en el cuerpo. Cualquier cliente externo (Postman incluido) debe conservar esa cookie.
 - `PUT /api/users/:id` acepta solo `firstName`, `lastName`, `email`, `bloodType` y `diseases`.
 - Los conflictos de negocio responden 409 y las reglas incumplidas 422; antes muchos eran 400.
-- La sesión dura 8 horas. El token original duraba 1, aunque nadie lo verificaba.
+- La sesión dura 8 horas (24 en la cuenta demo). El token original duraba 1, aunque nadie lo verificaba.
 
 ## Errores corregidos
 

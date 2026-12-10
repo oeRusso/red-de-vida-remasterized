@@ -31,6 +31,8 @@ services:
       MONGO_URI_PROD: *mongo-uri
       JWT_SECRET: ${JWT_SECRET:?Definí JWT_SECRET en .env}
       ADMIN_USER_IDS: ${ADMIN_USER_IDS:-}
+      DEMO_MODE: ${DEMO_MODE:-false}
+      DEMO_MAX_ACTIVE: ${DEMO_MAX_ACTIVE:-300}
     mem_limit: 512m
     depends_on:
       mongo:
