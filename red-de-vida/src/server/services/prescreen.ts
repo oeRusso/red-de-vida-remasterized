@@ -97,7 +97,7 @@ export async function extractPrescreenFacts(
         ],
         { maxTokens: 350, fetcher: options.fetcher, cacheKey: createHash("sha256").update(normalize(text)).digest("hex") },
       );
-      return { facts: reconcileFacts(facts), engine: "ia" };
+      return { facts: reconcileFacts(facts, text), engine: "ia" };
     } catch (error) {
       if (!(error instanceof AiUnavailableError)) throw error;
       console.warn(`Pre-donación sin IA: ${error.message}`);

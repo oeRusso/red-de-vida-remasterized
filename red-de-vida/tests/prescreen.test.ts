@@ -5,6 +5,7 @@ import {
   occurredOn,
   type PrescreenFacts,
   prescreenFactsSchema,
+  groundFacts,
   reconcileFacts,
 } from "@/domain/prescreen";
 
@@ -125,7 +126,7 @@ describe("extractor por palabras clave", () => {
 
 describe("control de la salida del modelo", () => {
   it("corrige el tipo cuando el detalle dice otra cosa", () => {
-    const fixed = reconcileFacts(facts({ factores: [{ tipo: "antibioticos", actual: true, detalle: "ibuprofeno" }] }));
+    const fixed = reconcileFacts(facts({ factores: [{ tipo: "antibioticos", actual: true, detalle: "ibuprofeno" }] }), "Estoy tomando ibuprofeno");
     expect(fixed.factores[0].tipo).toBe("medicamento");
   });
 
@@ -138,12 +139,72 @@ describe("control de la salida del modelo", () => {
           { tipo: "vacuna", detalle: "la de la gripe" },
         ],
       }),
+      "Estoy tomando amoxicilina, tuve un parto hace 2 meses y me puse la de la gripe",
     );
     expect(kept.factores.map((fact) => fact.tipo)).toEqual(["antibioticos", "parto", "vacuna"]);
   });
 
   it("descarta repetidos", () => {
-    const fixed = reconcileFacts(facts({ factores: [{ tipo: "vacuna" }, { tipo: "vacuna" }] }));
+    const fixed = reconcileFacts(facts({ factores: [{ tipo: "vacuna" }, { tipo: "vacuna" }] }), "Me vacuné");
     expect(fixed.factores).toHaveLength(1);
+  });
+});
+
+/* Casos reales de llama3.2:3b, que copia el ejemplo del prompt (29 años, tatuaje hace 5
+ * meses, amoxicilina) e inventa factores. */
+describe("todo dato del modelo tiene que estar en el texto", () => {
+  const COPIED = { tipo: "tatuaje_piercing", hace: { cantidad: 5, unidad: "meses" }, detalle: "tatuaje" };
+
+  it("descarta lo copiado del ejemplo: edad, factores y fechas que el texto no dice", () => {
+    const grounded = groundFacts(
+      facts({
+        edad: 29,
+        factores: [COPIED, { tipo: "antibioticos", actual: true, detalle: "amoxicilina" }, { tipo: "vacuna", actual: true, hace: { cantidad: 10, unidad: "dias" }, detalle: "gripe" }],
+      }),
+      "sí, me vacuné contra la gripe hace 10 días",
+    );
+    expect(grounded.edad).toBeNull();
+    expect(grounded.factores).toEqual([expect.objectContaining({ tipo: "vacuna", actual: false, hace: { cantidad: 10, unidad: "dias" } })]);
+  });
+
+  it("descarta factores inventados sin palabra clave ni detalle", () => {
+    const grounded = groundFacts(
+      facts({ edad: 34, pesoKg: 70, factores: [{ tipo: "tatuaje_piercing", hace: { cantidad: 4, unidad: "meses" } }, { tipo: "fiebre_infeccion" }, { tipo: "donacion_reciente" }] }),
+      "Tengo 34 años, peso 70 kg y me hice un tatuaje hace 4 meses.",
+    );
+    expect(grounded).toMatchObject({ edad: 34, pesoKg: 70 });
+    expect(grounded.factores.map((fact) => fact.tipo)).toEqual(["tatuaje_piercing"]);
+  });
+
+  it("un tatuaje sin fecha queda sin fecha, aunque el modelo copie una", () => {
+    const grounded = groundFacts(facts({ factores: [COPIED] }), "Me hice un tatuaje y estoy tomando amoxicilina");
+    expect(grounded.factores[0]).toMatchObject({ tipo: "tatuaje_piercing", hace: null, actual: false });
+  });
+
+  it("respeta la negación", () => {
+    const grounded = groundFacts(
+      facts({ factores: [{ tipo: "tatuaje_piercing", hace: { cantidad: 0, unidad: "meses" } }, { tipo: "viaje_zona_endemica", actual: true, hace: { cantidad: 1, unidad: "meses" }, detalle: "viaje a Misiones" }] }),
+      "Nunca me tatué, pero viajé a Misiones el mes pasado",
+    );
+    expect(grounded.factores).toEqual([expect.objectContaining({ tipo: "viaje_zona_endemica", actual: false, hace: { cantidad: 1, unidad: "meses" } })]);
+  });
+
+  it("cada fecha va con su factor: no se cruzan entre frases", () => {
+    const grounded = groundFacts(
+      facts({ factores: [{ tipo: "parto", hace: { cantidad: 10, unidad: "dias" } }, { tipo: "vacuna", hace: { cantidad: 8, unidad: "meses" } }] }),
+      "Di a luz hace 8 meses y me vacuné contra la gripe hace 10 días.",
+    );
+    expect(grounded.factores.map((fact) => fact.hace)).toEqual([null, null]);
+  });
+
+  it("acepta equivalencias: «el año pasado» son 12 meses; «dos semanas», 14 días", () => {
+    const year = groundFacts(facts({ factores: [{ tipo: "cirugia", hace: { cantidad: 12, unidad: "meses" } }] }), "me operaron el año pasado");
+    const weeks = groundFacts(facts({ factores: [{ tipo: "cirugia", hace: { cantidad: 14, unidad: "dias" } }] }), "me operaron hace dos semanas");
+    expect(year.factores[0].hace).not.toBeNull();
+    expect(weeks.factores[0].hace).not.toBeNull();
+  });
+
+  it("«jamás» también niega", () => {
+    expect(groundFacts(facts({ factores: [{ tipo: "transfusion" }] }), "jamás recibí una transfusión").factores).toEqual([]);
   });
 });

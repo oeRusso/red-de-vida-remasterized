@@ -324,15 +324,107 @@ export function extractHeuristic(text: string): PrescreenFacts {
   };
 }
 
+/* ---------- Control de la salida del modelo ---------- */
+
+// Sin \b al final: no reconoce el borde después de una tilde ("jamás").
+const NEGATION = /\b(nunca|no|sin|jam[aá]s)(?=$|[^a-zñáéíóú])/;
+const UNIT_DAYS: Record<TimeUnit, number> = { dias: 1, semanas: 7, meses: 30, anios: 365 };
+
+const lower = (text: string) => text.toLowerCase().normalize("NFC");
+const unaccented = (text: string) => lower(text).normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const splitClauses = (text: string) =>
+  text
+    .split(/[.;\n]|,|\by\b|\bpero\b/)
+    .map((clause) => clause.trim())
+    .filter(Boolean);
+
+/** Las frases que nombran el factor por palabra clave, y si todas lo niegan. */
+function keywordClauses(type: FactorType, clauses: string[]) {
+  const patterns = KEYWORDS.filter(([, keywordType]) => keywordType === type).map(([pattern]) => pattern);
+  const affirmed: string[] = [];
+  let negated = false;
+  for (const clause of clauses) {
+    const at = Math.min(...patterns.map((pattern) => clause.search(pattern)).filter((index) => index >= 0));
+    if (!Number.isFinite(at)) continue;
+    const negation = clause.search(NEGATION);
+    if (negation >= 0 && negation < at) negated = true;
+    else affirmed.push(clause);
+  }
+  return { affirmed, negated: negated && affirmed.length === 0 };
+}
+
+/** Todas las duraciones que aparecen en el texto: "4 meses", "dos semanas", "ayer", "el año pasado". */
+function mentionedDurations(text: string) {
+  const found: { cantidad: number; unidad: TimeUnit }[] = [];
+  if (/\bayer\b/.test(text)) found.push({ cantidad: 1, unidad: "dias" });
+  if (/\bhoy\b/.test(text)) found.push({ cantidad: 0, unidad: "dias" });
+  for (const [, which] of text.matchAll(/\b(?:la|el|de la|del) (semana|mes|a[ñn]o) pasad[oa]\b/g)) {
+    found.push({ cantidad: 1, unidad: which === "semana" ? "semanas" : which === "mes" ? "meses" : "anios" });
+  }
+  // Con lookahead, para no consumir el número: en "hace dos semanas", "hace dos" no se come a "dos".
+  for (const [, amountText, unitText] of text.matchAll(/(?=\b(\d{1,3}|[a-zé]+)\s+([a-zñí]+))/g)) {
+    const amount = /^\d+$/.test(amountText) ? Number(amountText) : NUMBER_WORDS[amountText];
+    const unit = UNIT_PATTERNS.find(([pattern]) => pattern.test(unitText))?.[1];
+    if (amount != null && unit) found.push({ cantidad: amount, unidad: unit });
+  }
+  return found;
+}
+
+/** "12 meses" y "1 año" son lo mismo; se toleran las diferencias de redondeo. */
+const sameDuration = (a: { cantidad: number; unidad: TimeUnit }, b: { cantidad: number; unidad: TimeUnit }) => {
+  const [daysA, daysB] = [a.cantidad * UNIT_DAYS[a.unidad], b.cantidad * UNIT_DAYS[b.unidad]];
+  return Math.abs(daysA - daysB) <= Math.max(1, 0.1 * Math.max(daysA, daysB));
+};
+
+const mentionsNumber = (text: string, value: number) => new RegExp(`\\b${Math.trunc(value)}\\b`).test(text);
+
+/**
+ * Cada dato del modelo tiene que estar en el texto. Un modelo chico copia valores del
+ * ejemplo del prompt (la edad, "hace 5 meses") e inventa factores que nadie nombró, o
+ * ignora una negación ("nunca me tatué"). Por eso:
+ *   - edad y peso, solo si el número aparece;
+ *   - un factor, solo si aparece su palabra clave o el detalle que citó el modelo, y no
+ *     solo en frases negadas;
+ *   - cuándo fue, solo si esa duración aparece en la frase del factor (o en el texto, si
+ *     el factor se reconoció por el detalle); si no, queda sin fecha y se pregunta;
+ *   - "sigue ahora", solo si la frase lo dice ("estoy", "tengo", "todavía").
+ * `allow`: el factor sobre el que se preguntó, que la respuesta no necesita nombrar.
+ */
+export function groundFacts(facts: PrescreenFacts, text: string, { allow }: { allow?: FactorType } = {}): PrescreenFacts {
+  const source = lower(text);
+  const plain = unaccented(text);
+  const clauses = splitClauses(source);
+
+  const factores: PrescreenFact[] = [];
+  for (const fact of facts.factores) {
+    const { affirmed, negated } = keywordClauses(fact.tipo, clauses);
+    if (negated) continue;
+    const detail = fact.detalle ? unaccented(fact.detalle) : "";
+    const byDetail = detail.length >= 4 && plain.includes(detail);
+    if (affirmed.length === 0 && !byDetail && fact.tipo !== allow) continue;
+
+    const scope = affirmed.length > 0 ? affirmed.join(" ; ") : source;
+    const hace = fact.hace && mentionedDurations(scope).some((mentioned) => sameDuration(mentioned, fact.hace!)) ? fact.hace : null;
+    factores.push({ ...fact, hace, actual: fact.actual && NOW_PATTERN.test(scope) });
+  }
+
+  return {
+    edad: facts.edad != null && mentionsNumber(source, facts.edad) ? facts.edad : null,
+    pesoKg: facts.pesoKg != null && mentionsNumber(source, facts.pesoKg) ? facts.pesoKg : null,
+    factores,
+  };
+}
+
 /**
  * Control sobre la salida del modelo. El error típico de un modelo chico es confundir
  * medicamentos ("ibuprofeno" como antibiótico): si el detalle que él mismo citó dice
  * otra cosa, manda la palabra clave. Solo entre esas dos categorías: fuera de ahí el
- * detalle suele ser ambiguo ("la de la gripe" es una vacuna). También quita repetidos.
+ * detalle suele ser ambiguo ("la de la gripe" es una vacuna). También quita repetidos y
+ * descarta lo que no está en el texto (`groundFacts`).
  */
 const MEDICATION_TYPES: FactorType[] = ["antibioticos", "medicamento"];
 
-export function reconcileFacts(facts: PrescreenFacts): PrescreenFacts {
+export function reconcileFacts(facts: PrescreenFacts, text: string): PrescreenFacts {
   const seen = new Set<FactorType>();
   const factores: PrescreenFact[] = [];
   for (const fact of facts.factores) {
@@ -346,5 +438,5 @@ export function reconcileFacts(facts: PrescreenFacts): PrescreenFacts {
     seen.add(tipo);
     factores.push({ ...fact, tipo });
   }
-  return { ...facts, factores };
+  return groundFacts({ ...facts, factores }, text);
 }
