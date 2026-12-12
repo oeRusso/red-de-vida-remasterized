@@ -17,7 +17,8 @@ const HIDDEN_ON = ["/admin", "/agendar", "/login", "/registro"];
 /**
  * "Chatea con nosotros": botón flotante que abre el chat de pre-donación. El chat se monta
  * recién al primer click (no carga nada antes) y queda montado al cerrar, para no perder
- * la conversación. Es un diálogo no modal: Escape lo cierra y el foco vuelve al botón.
+ * la conversación. Mientras está abierto, el botón se oculta: se cierra con la X del panel
+ * o con Escape, y el foco vuelve al botón. Es un diálogo no modal.
  */
 export function ChatWidget() {
   const pathname = usePathname();
@@ -27,6 +28,7 @@ export function ChatWidget() {
   const [started, setStarted] = useState(false);
   const launcher = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
 
   useEffect(() => {
     const onOpen = () => {
@@ -37,14 +39,14 @@ export function ChatWidget() {
     return () => window.removeEventListener(OPEN_EVENT, onOpen);
   }, []);
 
+  // Al abrir, el foco va al cuadro de texto; al cerrar, al botón, que recién vuelve a estar.
   useEffect(() => {
     if (open) panel.current?.querySelector("textarea")?.focus();
+    else if (wasOpen.current) launcher.current?.focus();
+    wasOpen.current = open;
   }, [open]);
 
-  function close() {
-    setOpen(false);
-    launcher.current?.focus();
-  }
+  const close = () => setOpen(false);
 
   if (HIDDEN_ON.some((path) => pathname.startsWith(path))) return null;
 
@@ -60,7 +62,7 @@ export function ChatWidget() {
             if (event.key === "Escape") close();
           }}
           className={cn(
-            "fixed right-4 bottom-24 z-40 w-[min(26rem,calc(100vw-2rem))] max-h-[calc(100dvh-8rem)] flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-lift",
+            "fixed right-4 bottom-4 z-40 w-[min(26rem,calc(100vw-2rem))] max-h-[calc(100dvh-6rem)] flex-col overflow-hidden rounded-3xl border border-line bg-surface shadow-lift",
             open ? "flex animate-rise" : "hidden",
           )}
         >
@@ -90,20 +92,22 @@ export function ChatWidget() {
         </div>
       )}
 
-      <button
-        ref={launcher}
-        type="button"
-        aria-expanded={open}
-        aria-controls={started ? panelId : undefined}
-        onClick={() => {
-          setStarted(true);
-          setOpen((current) => !current);
-        }}
-        className="fixed right-4 bottom-4 z-40 flex min-h-14 items-center gap-2 rounded-full bg-brand pr-5 pl-4 font-semibold text-white shadow-lift transition-transform hover:-translate-y-0.5 focus-visible:outline-offset-4"
-      >
-        {open ? <X aria-hidden className="size-6" /> : <Headset aria-hidden className="size-6" />}
-        <span>{open ? "Cerrar" : "Chatea con nosotros"}</span>
-      </button>
+      {!open && (
+        <button
+          ref={launcher}
+          type="button"
+          aria-expanded={false}
+          aria-controls={started ? panelId : undefined}
+          onClick={() => {
+            setStarted(true);
+            setOpen(true);
+          }}
+          className="fixed right-4 bottom-4 z-40 flex min-h-14 items-center gap-2 rounded-full bg-brand pr-5 pl-4 font-semibold text-white shadow-lift transition-transform hover:-translate-y-0.5 focus-visible:outline-offset-4"
+        >
+          <Headset aria-hidden className="size-6" />
+          <span>Chatea con nosotros</span>
+        </button>
+      )}
     </>
   );
 }
