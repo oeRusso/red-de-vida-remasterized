@@ -74,7 +74,7 @@ const skippedLine = (question: ChatQuestion) =>
  * ("3 meses", "70", "nada más") se entienden aquí, sin esperar al modelo. Las preguntas y
  * el veredicto salen de reglas fijas; la IA solo extrae datos de lo que se escribe.
  */
-export function PrescreenChat() {
+export function PrescreenChat({ compact = false }: { compact?: boolean }) {
   const base = useId();
   const nextId = useRef(1);
   const [messages, setMessages] = useState<Message[]>([GREETING]);
@@ -209,6 +209,59 @@ export function PrescreenChat() {
   const available = FACTOR_TYPES.filter((type) => !facts?.factores.some((fact) => fact.tipo === type));
   const replies = quickReplies(question, Boolean(facts));
 
+  // Lo entendido, editable. En el panel flotante va plegado, para que el chat no ocupe toda la pantalla.
+  const understoodCount = facts ? facts.factores.length + (facts.edad != null ? 1 : 0) + (facts.pesoKg != null ? 1 : 0) : 0;
+  const understood = facts && (
+    <>
+      <p className="mt-1 text-xs text-muted">Si algo no es así, corrígelo o quítalo: el resultado se actualiza solo.</p>
+      {(facts.edad != null || facts.pesoKg != null) && (
+        <p className="mt-2 text-sm">
+          {facts.edad != null && <>Edad: {facts.edad} años. </>}
+          {facts.pesoKg != null && <>Peso: {facts.pesoKg} kg.</>}
+        </p>
+      )}
+      {facts.factores.length === 0 ? (
+        <p className="mt-2 text-sm text-muted">Nada que impida donar, por ahora.</p>
+      ) : (
+        <ul className="mt-2 grid gap-2">
+          {facts.factores.map((fact, index) => (
+            <FactChip key={`${fact.tipo}-${index}`} fact={fact} onChange={(next) => updateFact(index, next)} onRemove={() => removeFact(index)} />
+          ))}
+        </ul>
+      )}
+      {available.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <label htmlFor={`${base}-add`} className="sr-only">
+            Agregar algo que no entendí
+          </label>
+          <select
+            id={`${base}-add`}
+            value={available.includes(adding) ? adding : available[0]}
+            onChange={(event) => setAdding(event.target.value as FactorType)}
+            className={cn(inputClass(false), "!min-h-9 w-auto max-w-full !py-1 text-sm")}
+          >
+            {available.map((type) => (
+              <option key={type} value={type}>
+                {PRESCREEN_FACTORS[type].label}
+              </option>
+            ))}
+          </select>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              const tipo = available.includes(adding) ? adding : available[0];
+              setFacts({ ...facts, factores: [...facts.factores, { tipo, actual: false, hace: null, detalle: null }] });
+            }}
+          >
+            <Plus aria-hidden className="size-4" />
+            Agregar
+          </Button>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <div>
       <div
@@ -216,7 +269,7 @@ export function PrescreenChat() {
         role="log"
         aria-live="polite"
         aria-label="Conversación"
-        className="flex max-h-[26rem] min-h-48 flex-col gap-3 overflow-y-auto rounded-2xl bg-canvas p-4"
+        className={cn("flex flex-col gap-3 overflow-y-auto rounded-2xl bg-canvas p-4", compact ? "max-h-80 min-h-40" : "max-h-[26rem] min-h-48")}
       >
         {messages.map((message) => (
           <div
@@ -315,57 +368,22 @@ export function PrescreenChat() {
 
       {facts && result && context && (
         <div className="mt-5 grid gap-4">
-          <section aria-labelledby={`${base}-entendi`}>
-            <h4 id={`${base}-entendi`} className="font-semibold">
-              Esto entendí
-            </h4>
-            <p className="mt-1 text-xs text-muted">Si algo no es así, corrígelo o quítalo: el resultado se actualiza solo.</p>
-            {(facts.edad != null || facts.pesoKg != null) && (
-              <p className="mt-2 text-sm">
-                {facts.edad != null && <>Edad: {facts.edad} años. </>}
-                {facts.pesoKg != null && <>Peso: {facts.pesoKg} kg.</>}
-              </p>
-            )}
-            {facts.factores.length === 0 ? (
-              <p className="mt-2 text-sm text-muted">Nada que impida donar, por ahora.</p>
-            ) : (
-              <ul className="mt-2 grid gap-2">
-                {facts.factores.map((fact, index) => (
-                  <FactChip key={`${fact.tipo}-${index}`} fact={fact} onChange={(next) => updateFact(index, next)} onRemove={() => removeFact(index)} />
-                ))}
-              </ul>
-            )}
-            {available.length > 0 && (
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <label htmlFor={`${base}-add`} className="sr-only">
-                  Agregar algo que no entendí
-                </label>
-                <select
-                  id={`${base}-add`}
-                  value={available.includes(adding) ? adding : available[0]}
-                  onChange={(event) => setAdding(event.target.value as FactorType)}
-                  className={cn(inputClass(false), "!min-h-9 w-auto max-w-full !py-1 text-sm")}
-                >
-                  {available.map((type) => (
-                    <option key={type} value={type}>
-                      {PRESCREEN_FACTORS[type].label}
-                    </option>
-                  ))}
-                </select>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    const tipo = available.includes(adding) ? adding : available[0];
-                    setFacts({ ...facts, factores: [...facts.factores, { tipo, actual: false, hace: null, detalle: null }] });
-                  }}
-                >
-                  <Plus aria-hidden className="size-4" />
-                  Agregar
-                </Button>
-              </div>
-            )}
-          </section>
+          {compact ? (
+            <details className="group rounded-2xl border border-line p-3">
+              <summary className="flex min-h-9 cursor-pointer items-center justify-between font-semibold">
+                Esto entendí ({understoodCount})
+                <span className="text-xs font-normal text-muted group-open:hidden">Ver y corregir</span>
+              </summary>
+              {understood}
+            </details>
+          ) : (
+            <section aria-labelledby={`${base}-entendi`}>
+              <h4 id={`${base}-entendi`} className="font-semibold">
+                Esto entendí
+              </h4>
+              {understood}
+            </section>
+          )}
           <div aria-live="polite">
             {!done && <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Resultado hasta ahora</p>}
             <Verdict result={result} signedIn={Boolean(context.profile)} />

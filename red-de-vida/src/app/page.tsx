@@ -314,7 +314,7 @@ export default function HomePage() {
           <SectionHeading
             eyebrow="Requisitos"
             title="¿Puedo donar?"
-            description="Conversa con nuestra IA: le cuentas tu situación, te pregunta lo que falte y te dice si puedes donar. O responde el cuestionario rápido. Así evitas viajar a la sede para enterarte ahí."
+            description="Responde el cuestionario rápido o chatea con nuestra IA: le cuentas tu situación y te pregunta lo que falte. Así evitas viajar a la sede para enterarte ahí."
           />
           <div className="mt-6 rounded-3xl bg-blush-soft p-6">
             <h3 className="text-xl">Sobre nosotros</h3>

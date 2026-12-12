@@ -135,7 +135,7 @@ Quien llega desde el portfolio entra por `/demo`, sin registrarse. Solo funciona
 
 ## Pre-donación con IA
 
-"¿Puedo donar?" tiene dos formas: el cuestionario rápido de siempre y un chat ("me hice un piercing y tomo ibuprofeno"). El objetivo es que nadie viaje a la sede para enterarse ahí de que tenía que esperar.
+"¿Puedo donar?" tiene dos formas: el cuestionario rápido de siempre y un chat, que se abre desde el botón "Chatea con nosotros" ("me hice un piercing y tomo ibuprofeno"). El objetivo es que nadie viaje a la sede para enterarse ahí de que tenía que esperar.
 
 1. **El modelo solo extrae datos.** El Ollama del VPS (`OLLAMA_URL`, modelo `OLLAMA_MODEL`) devuelve JSON con un esquema fijo: edad, peso y factores con su tipo, si siguen ahora y cuánto hace (cantidad y unidad; la resta de fechas se hace en código).
 2. **Un control corrige** la confusión típica entre medicamentos y antibióticos usando el detalle que citó el propio modelo (`reconcileFacts`).
