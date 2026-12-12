@@ -91,6 +91,12 @@ describe("extracción con IA y respaldo", () => {
     expect(prompts[0]).toBe("Pregunta: ¿Hace cuánto te vacunaste?\nRespuesta: fue en marzo");
   });
 
+  it("en el chat, el factor preguntado no necesita nombrarse en la respuesta", async () => {
+    const answer = JSON.stringify({ edad: 29, pesoKg: null, factores: [{ tipo: "cirugia", actual: false, hace: { cantidad: 1, unidad: "anios" }, detalle: null }] });
+    const result = await extractPrescreenFacts("fue el año pasado", { fetcher: reply(answer), question: questionByKey("hace:cirugia") });
+    expect(result.facts).toMatchObject({ edad: null, factores: [{ tipo: "cirugia", hace: { cantidad: 1, unidad: "anios" } }] });
+  });
+
   it("sin OLLAMA_URL no intenta llamar", async () => {
     delete process.env.OLLAMA_URL;
     const result = await extractPrescreenFacts("me tatué hace 1 año", { fetcher: reply("nunca") });

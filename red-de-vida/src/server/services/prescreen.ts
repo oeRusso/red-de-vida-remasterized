@@ -106,7 +106,7 @@ export async function extractPrescreenFacts(
             .digest("hex"),
         },
       );
-      return { facts: reconcileFacts(facts, text), engine: "ia" };
+      return { facts: reconcileFacts(facts, text, { allow: question?.campo === "hace" ? question.tipo : undefined }), engine: "ia" };
     } catch (error) {
       if (!(error instanceof AiUnavailableError)) throw error;
       console.warn(`Pre-donación sin IA: ${error.message}`);

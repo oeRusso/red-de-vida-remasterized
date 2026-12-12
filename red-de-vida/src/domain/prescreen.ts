@@ -438,7 +438,7 @@ export function groundFacts(facts: PrescreenFacts, text: string, { allow }: { al
  */
 const MEDICATION_TYPES: FactorType[] = ["antibioticos", "medicamento"];
 
-export function reconcileFacts(facts: PrescreenFacts, text: string): PrescreenFacts {
+export function reconcileFacts(facts: PrescreenFacts, text: string, options: { allow?: FactorType } = {}): PrescreenFacts {
   const seen = new Set<FactorType>();
   const factores: PrescreenFact[] = [];
   for (const fact of facts.factores) {
@@ -452,5 +452,5 @@ export function reconcileFacts(facts: PrescreenFacts, text: string): PrescreenFa
     seen.add(tipo);
     factores.push({ ...fact, tipo });
   }
-  return groundFacts({ ...facts, factores }, text);
+  return groundFacts({ ...facts, factores }, text, options);
 }
