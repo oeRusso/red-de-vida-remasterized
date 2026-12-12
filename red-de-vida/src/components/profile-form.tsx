@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
+import { isDemoEmail } from "@/domain/demo";
 import { BLOOD_TYPES } from "@/domain/rules";
 import { fieldErrors, profileUpdateSchema } from "@/domain/schemas";
 import { api, ApiError, errorMessage } from "@/lib/api";
@@ -28,6 +29,8 @@ export function ProfileForm({ profile, onDirtyChange }: Props) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [pending, setPending] = useState(false);
+  // La purga de la demo identifica la cuenta por su email: no se puede cambiar.
+  const demoAccount = isDemoEmail(profile.email);
 
   const dirty =
     firstName !== saved.firstName ||
@@ -77,8 +80,15 @@ export function ProfileForm({ profile, onDirtyChange }: Props) {
         <Field id="lastName" label="Apellidos" error={errors.lastName}>
           <input id="lastName" value={lastName} onChange={(e) => edit(setLastName)(e.target.value)} className={inputClass(Boolean(errors.lastName))} />
         </Field>
-        <Field id="email" label="Email" error={errors.email}>
-          <input id="email" type="email" value={email} onChange={(e) => edit(setEmail)(e.target.value)} className={inputClass(Boolean(errors.email))} />
+        <Field id="email" label="Email" error={errors.email} hint={demoAccount ? "En la cuenta de demostración el email no se cambia." : undefined}>
+          <input
+            id="email"
+            type="email"
+            value={email}
+            readOnly={demoAccount}
+            onChange={(e) => edit(setEmail)(e.target.value)}
+            className={inputClass(Boolean(errors.email))}
+          />
         </Field>
         <Field id="bloodType" label="Tipo de sangre" error={errors.bloodType}>
           <select id="bloodType" value={bloodType} onChange={(e) => edit(setBloodType)(e.target.value)} className={inputClass(Boolean(errors.bloodType))}>

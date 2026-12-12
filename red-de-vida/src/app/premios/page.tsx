@@ -1,13 +1,14 @@
 import { ArrowRight, CalendarClock, ChevronDown, ChevronLeft, ChevronRight, HeartHandshake, Stethoscope, Timer } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CancelAppointmentButton } from "@/components/appointment-actions";
+import { CancelAppointmentButton, SimulateAttendanceButton } from "@/components/appointment-actions";
+import { DemoGuide } from "@/components/demo-guide";
 import { DonorCard, DropGauge, InstitutionBlock, MedalsGrid, StatsRow } from "@/components/donor-widgets";
 import { MedalReveal } from "@/components/medal-reveal";
 import { PageTransition, SuspenseReveal } from "@/components/motion/transitions";
 import { PreparationList } from "@/components/preparation-list";
 import { buttonClass, Card, cn, PageSkeleton } from "@/components/ui";
-import { type AppointmentStatus, DONATIONS_PER_PAGE, levelProgress } from "@/domain/rules";
+import { type AppointmentStatus, DONATIONS_PER_PAGE, levelProgress, todayKey } from "@/domain/rules";
 import { formatLongDate, formatShortDate, formatTime, formatWeekday } from "@/lib/format";
 import {
   type AppointmentView,
@@ -72,7 +73,7 @@ function nextStepFor(
   };
 }
 
-function AppointmentCard({ appointment }: { appointment: AppointmentView | null }) {
+function AppointmentCard({ appointment, isDemo }: { appointment: AppointmentView | null; isDemo: boolean }) {
   if (!appointment) {
     return (
       <Card id="mi-cita" className="flex flex-col items-center justify-center gap-4 text-center">
@@ -102,8 +103,11 @@ function AppointmentCard({ appointment }: { appointment: AppointmentView | null 
               <PreparationList />
             </div>
           </details>
-          <div className="mt-5">
-            <CancelAppointmentButton id={appointment.id} compact />
+          <div className="mt-5 grid gap-4">
+            {isDemo && <SimulateAttendanceButton id={appointment.id} />}
+            <div>
+              <CancelAppointmentButton id={appointment.id} compact />
+            </div>
           </div>
         </>
       )}
@@ -189,7 +193,7 @@ function DonationsTable({ donations, page }: { donations: DonationView[]; page: 
 }
 
 async function Content({ searchParams }: { searchParams: SearchParams }) {
-  const { profile } = await requireUser();
+  const { profile, isDemo } = await requireUser();
   const [{ donations, lastAppointment }, context, { pagina }] = await Promise.all([
     getDonorHistory(profile.id),
     getBookingContext(profile),
@@ -202,6 +206,7 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
   return (
     <>
       <MedalReveal userId={profile.id} points={profile.totalPoints} />
+      {isDemo && <DemoGuide donations={donations.length} hasPending={context.hasPending} />}
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="flex flex-col justify-between gap-8 rounded-3xl bg-wine p-7 text-white shadow-lift sm:p-9 lg:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-6">
@@ -233,7 +238,7 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
       </div>
 
       <div className="mt-6">
-        <StatsRow points={profile.totalPoints} donations={donations.length} gender={profile.gender} lastDonation={lastDonation?.date} />
+        <StatsRow points={profile.totalPoints} donations={donations.length} gender={profile.gender} lastDonation={lastDonation?.date} today={todayKey()} />
       </div>
 
       <Card className="mt-6">
@@ -242,7 +247,7 @@ async function Content({ searchParams }: { searchParams: SearchParams }) {
       </Card>
 
       <div className="mt-6 grid gap-6 md:grid-cols-2">
-        <AppointmentCard appointment={lastAppointment} />
+        <AppointmentCard appointment={lastAppointment} isDemo={isDemo} />
         <LastDonationCard donation={lastDonation} />
       </div>
 

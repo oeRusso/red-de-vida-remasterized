@@ -1,5 +1,5 @@
 import { CircleAlert, CircleCheck, Info } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import { cloneElement, type ComponentProps, isValidElement, type ReactNode } from "react";
 
 export const cn = (...classes: (string | false | null | undefined)[]) => classes.filter(Boolean).join(" ");
 
@@ -68,6 +68,20 @@ export const inputClass = (invalid?: boolean) =>
     invalid ? "border-brand" : "border-line hover:border-muted/40",
   );
 
+type Describable = { "aria-describedby"?: string; "aria-invalid"?: boolean };
+
+/**
+ * Enlaza el control con su ayuda o su error para que el lector de pantalla los lea al
+ * enfocarlo. Respeta lo que el control ya declare: solo completa lo que falta.
+ */
+function describe(children: ReactNode, id: string, describedBy: string | undefined, invalid: boolean) {
+  if (!isValidElement<Describable & { id?: string }>(children) || children.props.id !== id) return children;
+  return cloneElement(children, {
+    "aria-describedby": children.props["aria-describedby"] ?? describedBy,
+    "aria-invalid": children.props["aria-invalid"] ?? (invalid || undefined),
+  });
+}
+
 export function Field({
   id,
   label,
@@ -86,8 +100,12 @@ export function Field({
       <label htmlFor={id} className="text-sm font-semibold">
         {label}
       </label>
-      {children}
-      {hint && !error && <p className="text-xs text-muted">{hint}</p>}
+      {describe(children, id, error ? `${id}-error` : hint ? `${id}-hint` : undefined, Boolean(error))}
+      {hint && !error && (
+        <p id={`${id}-hint`} className="text-xs text-muted">
+          {hint}
+        </p>
+      )}
       {error && (
         <p id={`${id}-error`} className="text-xs font-medium text-brand-deep">
           {error}

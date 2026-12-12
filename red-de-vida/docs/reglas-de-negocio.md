@@ -11,6 +11,7 @@ Cada regla indica dónde vivía en el sistema original y dónde vive ahora. El c
 | Visitante | Ver la landing, registrarse, iniciar sesión. |
 | Donante | Gestionar su perfil, agendar y cancelar sus citas, ver su historial y medallas, eliminar su cuenta. |
 | Administrador | Todo lo anterior sobre cualquier usuario, confirmar citas y gestionar instituciones. |
+| Visitante de la demo | Lo mismo que un donante, con una cuenta propia y temporal. Además puede simular la asistencia a su propia cita y usar el panel de administración sobre datos ficticios. |
 
 El esquema de `User` no tiene roles y la base de datos no se modifica, así que los administradores se listan por `_id` en `ADMIN_USER_IDS`. Se usa el `_id` y no el email porque los emails no se verifican: cualquiera podría registrar un email de la lista.
 
@@ -107,6 +108,19 @@ Eliminar la cuenta borra de forma permanente al usuario, sus citas y sus donacio
 - Una institución con citas o donaciones no se puede eliminar (409): dejaría historial apuntando a nada.
 - Las sedes de ejemplo están en `src/domain/institution-directory.ts`. El único servicio externo es el mapa integrado de Google Maps, que recibe la dirección de la sede.
 
+## Cuenta de demostración
+
+Quien llega desde el portfolio entra por `/demo`, sin registrarse. Solo funciona con `DEMO_MODE=true`; si no, vuelve al login con un aviso.
+
+- **Una cuenta por visitante.** `/demo` crea un donante ficticio con email `visitante-<hex>@demo.reddevida.test` y una contraseña aleatoria que nadie conoce, e inicia su sesión. Si ya hay una sesión demo válida, no crea otra.
+- **Con historia.** Nace con 6 donaciones (la última hace unos 5 meses, así que puede agendar), 180 puntos, nivel 2, las medallas 1 y 2, y una cita pasada cancelada. Está a una donación de la medalla 3.
+- **Simular la asistencia.** En la demo no hay un administrador que confirme, así que la cuenta demo puede confirmar su propia cita pendiente (`POST /api/demo/appointments/:id/complete`). Hace lo mismo que confirmar: crea la donación, suma 30 puntos y otorga medallas. La donación queda con la fecha de la cita, aunque sea futura.
+- **Dura 24 h.** La antigüedad sale del `_id` (el esquema no tiene fecha de alta). Las vencidas se borran, con citas y donaciones, cada vez que alguien entra por `/demo`: no hay proceso programado, igual que con la caducidad de citas.
+- **El email no se cambia** en una cuenta demo, porque es lo que permite purgarla. Y nadie puede registrarse ni pasar su email a `@demo.reddevida.test`.
+- **Límites.** 5 cuentas por IP por hora y un tope de `DEMO_MAX_ACTIVE` cuentas abiertas (300 por omisión). `robots.txt` excluye `/demo`.
+- **Administrador sobre datos ficticios.** La cuenta demo entra a `/admin` y puede confirmar o cancelar citas de donantes ficticios (emails en `reddevida.test`). Las citas de personas reales se ven enmascaradas (`m***@g***.com`, apellido con inicial) y con las acciones bloqueadas; la API responde 403 si se intenta igual. Las rutas de administración que devuelven datos crudos (`/api/users`, `/api/appointments`, `/api/donations`) y la gestión de sedes siguen siendo solo para administradores reales: borrar una sede rompería la demo de todos.
+- **Población ficticia.** 300 donantes `donanteN@reddevida.test` con un año de citas y donaciones, y reservas para hoy y las próximas dos semanas, guardados en la base como cualquier otro dato. La simulación es determinista (`src/domain/demo-population.ts`): quien dona por primera vez, reserva con mucha anticipación o va un sábado temprano falta más. Con `DEMO_MODE`, cada lectura del panel, la agenda o la reserva sincroniza la base con la simulación, como mucho una vez por hora: las citas que ya ocurrieron se confirman con `confirmAppointment`, las que no se concretaron quedan pendientes hasta caducar y aparecen reservas nuevas. Sin cron y sin duplicados. El seed la crea de entrada.
+
 ## Fechas: "hora de pared en UTC"
 
 **Es la regla más fácil de romper.** El sistema original guarda la hora elegida directamente en los campos UTC: las 09:00 de Buenos Aires se guardan como `09:00:00.000Z`, no como `12:00:00.000Z`. Hay datos reales en ese formato, así que se conserva.
@@ -119,11 +133,76 @@ Eliminar la cuenta borra de forma permanente al usuario, sus citas y sus donacio
 
 `src/lib/donation-guide.ts` reúne lo que la app le cuenta al donante sobre la visita, los estudios y los cuidados. Es informativo: no cambia ninguna regla de reserva. "¿Puedo donar?" también es orientativo y no bloquea nada.
 
+## Pre-donación con IA
+
+"¿Puedo donar?" tiene dos formas: el cuestionario rápido de siempre y un texto libre ("me hice un piercing hace 3 meses y tomo ibuprofeno"). El objetivo es que nadie viaje a la sede para enterarse ahí de que tenía que esperar.
+
+1. **El modelo solo extrae datos.** El Ollama del VPS (`OLLAMA_URL`, modelo `OLLAMA_MODEL`) devuelve JSON con un esquema fijo: edad, peso y factores con su tipo, si siguen ahora y cuánto hace (cantidad y unidad; la resta de fechas se hace en código).
+2. **Un control corrige** la confusión típica entre medicamentos y antibióticos usando el detalle que citó el propio modelo (`reconcileFacts`).
+3. **Reglas fijas deciden** (`evaluatePrescreen` en `src/domain/prescreen.ts`): `apto`, `apto_desde` con fecha, `consultar` o `no_apto`, con sus motivos. Gana el más grave, y la fecha es la más lejana.
+4. **La persona corrige.** "Esto entendí" muestra los datos extraídos, que se pueden editar, quitar o agregar; el veredicto se recalcula en el navegador con las mismas reglas.
+5. **Con sesión**, el perfil manda sobre el texto: edad, última donación del historial (con el intervalo de su género) y enfermedades registradas.
+
+Si el modelo no está configurado, no responde a tiempo (`OLLAMA_TIMEOUT_MS`, 25 s), está ocupado (1 pedido en curso y 3 en cola) o devuelve algo fuera del esquema, se usa un extractor por palabras clave (`extractHeuristic`) y la pantalla lo indica. El texto es información de salud: no se guarda ni se escribe en logs, y la caché en memoria usa su hash. Límite: 6 consultas por minuto por IP y 600 caracteres.
+
+| Factor | Regla orientativa |
+| --- | --- |
+| Tatuaje, piercing o maquillaje permanente | 12 meses |
+| Embarazo en curso | No dona |
+| Parto, cesárea o pérdida de embarazo | 12 meses |
+| Fiebre, gripe o infección | 14 días desde la recuperación |
+| Antibióticos | 7 días desde la última dosis |
+| Extracción o tratamiento dental | 7 días |
+| Cirugía | 6 meses |
+| Endoscopía o colonoscopía | 12 meses |
+| Transfusión recibida | 12 meses |
+| Vacuna | 28 días (la espera más larga) |
+| Viaje a zona con paludismo o dengue, otro medicamento, enfermedad crónica | Consultar en la sede |
+| Hepatitis B o C, VIH o Chagas | No dona |
+| Donación de sangre | 3 meses (hombres) o 4 (mujeres) |
+| Peso menor a 50 kg, edad fuera de 18 a 75 | No dona |
+
+Los plazos son redondos y conservadores para una demo ficticia: no son una norma sanitaria.
+
 Fuentes, revisadas en noviembre de 2026:
 
 - [Cómo donar sangre](https://www.argentina.gob.ar/salud/donarsangre/como) y [Quiénes pueden donar](https://www.argentina.gob.ar/salud/donarsangre/quienes), del Ministerio de Salud: preparación, pasos, estudios obligatorios, cuidados y exclusiones.
 - [Centro Regional de Hemodonación de Murcia](https://www.murciasalud.es/web/centro-regional-de-hemodonacion/que-es-la-sangre) y [HHS](https://www.hhs.gov/givingequalsliving/sites/default/files/2022-09/HHS-OIDP-Tipos_de_donacio%CC%81n_sangre.pdf): conservación de componentes. No hay fuente argentina; el plazo exacto depende de cada centro.
 - La duración total de "hasta 1 hora" viene del [Manual MSD](https://www.msdmanuals.com/es/hogar/trastornos-de-la-sangre/transfusión-de-sangre/proceso-de-donación-de-sangre): la guía del Ministerio solo da la duración de la extracción.
+
+## Analizadores del panel
+
+El panel de administración tiene tres vistas: Citas, Reservas y Riesgo de ausencia. Todo se calcula dentro de la app con los datos de la base, sin servicios externos; solo el resumen escrito usa la IA local.
+
+### Riesgo de ausencia
+
+- **Qué predice:** que una cita pendiente no termine en donación. La base no distingue una ausencia de una cancelación (las dos quedan `Cancelled`), así que se predicen juntas.
+- **Modelo:** regresión logística propia (`domain/ml/logistic.ts`), entrenada con las citas ya resueltas y pasadas. Se reentrena como mucho una vez por hora.
+- **Variables**, todas calculadas con lo que se sabía antes de la cita:
+  - tasa de citas concretadas del donante, suavizada (2 de 3 de partida);
+  - si sería su primera donación;
+  - días entre la reserva y la cita, que salen del timestamp del `_id` de la cita (no hay campo de fecha de reserva);
+  - si es sábado;
+  - si el turno es antes de las 9.
+- **Validación:** el 20 % de las citas, elegido por el id, queda fuera del entrenamiento y mide el AUC que muestra el panel. Para predecir se reentrena con todo.
+- **Pocos datos:** con menos de 50 citas resueltas se usan pesos iniciales fijos y el panel lo dice.
+- **Niveles:** bajo (menos de 20 %), medio (20–34 %) y alto (35 % o más). Cada cita muestra hasta dos razones, solo si empujan hacia la ausencia.
+
+### Reservas por grupo
+
+La base no guarda inventario ni consumo, así que se simula por grupo:
+
+- entra cada donación registrada (una unidad de glóbulos rojos);
+- cada día se usa la demanda del grupo, empezando por lo más viejo;
+- lo que cumple 42 días vence.
+
+La **demanda** es el ritmo de donación de la red en los últimos 90 días, al 95 %, repartido según una proporción de referencia por grupo (O+ 45 %, A+ 30 %, B+ 9 %, O− 6 %, A− 4 %, AB+ 3 %, B− 2 %, AB− 1 %). La **proyección a 14 días** sigue la misma simulación sumando lo que se espera de las citas pendientes: cada una aporta su probabilidad de concretarse según el modelo de riesgo. El estado se decide con la cobertura proyectada: **crítico** con menos de 3 días, **bajo** con menos de 7. La tendencia sale de un suavizado de Holt sobre las donaciones semanales del grupo.
+
+**A quién convocar**, para cada grupo crítico o bajo: donantes que ya pueden volver a donar según el intervalo, sin cita pendiente ni enfermedades registradas. Primero los del mismo grupo y después los que pueden donarle glóbulos rojos, cada tanda ordenada por su tasa de citas concretadas. Hasta cinco por grupo. En la cuenta demo solo aparecen donantes ficticios.
+
+**Resumen e invitación:** a pedido, la IA local redacta un resumen para el equipo y un borrador de invitación con el marcador `{nombre}`. Recibe solo los números por grupo, nunca nombres ni emails. Si no responde, o la invitación no trae el marcador, se usa una plantilla con los mismos datos. No se envía nada: el borrador se copia.
+
+Los valores de demanda y los umbrales son de referencia para una demo ficticia, no una norma de hemoterapia.
 
 ## Dudas abiertas
 

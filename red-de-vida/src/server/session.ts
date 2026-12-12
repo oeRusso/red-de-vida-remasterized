@@ -1,7 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { DomainError } from "./errors";
-import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS, type SessionClaims, signSession, verifySession } from "./jwt";
+import { SESSION_COOKIE, type SessionClaims, sessionMaxAge, signSession, verifySession } from "./jwt";
 
 export type Session = SessionClaims & { isAdmin: boolean };
 
@@ -29,7 +29,7 @@ export async function startSession(claims: SessionClaims) {
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: SESSION_MAX_AGE_SECONDS,
+    maxAge: sessionMaxAge(claims),
   });
 }
 

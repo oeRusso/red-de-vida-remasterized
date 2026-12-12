@@ -35,15 +35,19 @@ Mismas rutas y mismo sobre JSON (`{ status, message, payload }`). Lo que cambia 
 | `GET /api/appointments`, `GET /api/donations` | Público | Administrador |
 | `POST /api/appointments` | Público | Con sesión. Se ignora `userId` del cuerpo |
 | `GET /api/appointments/nearest` | No existía | Nuevo, con sesión. Primer turno libre por institución, sin datos de otras citas |
-| `PUT /api/appointments/:id/cancel` | Público | Dueño de la cita o administrador |
-| `PUT /api/appointments/:id/confirm` | Público | Administrador |
+| `PUT /api/appointments/:id/cancel` | Público | Dueño de la cita, administrador o cuenta demo si la cita es de un donante ficticio |
+| `PUT /api/appointments/:id/confirm` | Público | Administrador, o cuenta demo si la cita es de un donante ficticio |
+| `GET /demo` | No existía | Nuevo. Crea una cuenta demo e inicia sesión (ver reglas de negocio) |
+| `POST /api/demo/appointments/:id/complete` | No existía | Nuevo. Solo una cuenta demo, sobre su propia cita pendiente |
+| `POST /api/ai/prescreen` | No existía | Nuevo, público. 6 pedidos por minuto por IP. No guarda el texto |
+| `POST /api/ai/stock-summary` | No existía | Nuevo. Administrador o cuenta demo; 4 por minuto. El modelo recibe solo números por grupo |
 
 Otros cambios de contrato:
 
 - El login responde con una cookie `httpOnly` en lugar de un token en el cuerpo. Cualquier cliente externo (Postman incluido) debe conservar esa cookie.
 - `PUT /api/users/:id` acepta solo `firstName`, `lastName`, `email`, `bloodType` y `diseases`.
 - Los conflictos de negocio responden 409 y las reglas incumplidas 422; antes muchos eran 400.
-- La sesión dura 8 horas. El token original duraba 1, aunque nadie lo verificaba.
+- La sesión dura 8 horas (24 en la cuenta demo). El token original duraba 1, aunque nadie lo verificaba.
 
 ## Errores corregidos
 

@@ -17,6 +17,10 @@
   --color-success-soft: #e4f4ea;
   --color-info: #1f5a96;
   --color-info-soft: #e5eff8;
+  /* Estado "bajo" de los analizadores: tinta para texto (6:1) y relleno para marcas (3:1). */
+  --color-warning: #7a5c00;
+  --color-warning-mark: #b38600;
+  --color-warning-soft: #fdf4dc;
 
   --font-sans: var(--font-dm-sans), system-ui, sans-serif;
   --font-display: var(--font-fraunces), Georgia, serif;
