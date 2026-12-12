@@ -135,15 +135,18 @@ Quien llega desde el portfolio entra por `/demo`, sin registrarse. Solo funciona
 
 ## Pre-donación con IA
 
-"¿Puedo donar?" tiene dos formas: el cuestionario rápido de siempre y un texto libre ("me hice un piercing hace 3 meses y tomo ibuprofeno"). El objetivo es que nadie viaje a la sede para enterarse ahí de que tenía que esperar.
+"¿Puedo donar?" tiene dos formas: el cuestionario rápido de siempre y un chat ("me hice un piercing y tomo ibuprofeno"). El objetivo es que nadie viaje a la sede para enterarse ahí de que tenía que esperar.
 
 1. **El modelo solo extrae datos.** El Ollama del VPS (`OLLAMA_URL`, modelo `OLLAMA_MODEL`) devuelve JSON con un esquema fijo: edad, peso y factores con su tipo, si siguen ahora y cuánto hace (cantidad y unidad; la resta de fechas se hace en código).
 2. **Un control corrige** la confusión típica entre medicamentos y antibióticos usando el detalle que citó el propio modelo (`reconcileFacts`).
 3. **Reglas fijas deciden** (`evaluatePrescreen` en `src/domain/prescreen.ts`): `apto`, `apto_desde` con fecha, `consultar` o `no_apto`, con sus motivos. Gana el más grave, y la fecha es la más lejana.
-4. **La persona corrige.** "Esto entendí" muestra los datos extraídos, que se pueden editar, quitar o agregar; el veredicto se recalcula en el navegador con las mismas reglas.
-5. **Con sesión**, el perfil manda sobre el texto: edad, última donación del historial (con el intervalo de su género) y enfermedades registradas.
+4. **El chat pregunta lo que falta** (`nextQuestion` en `src/domain/prescreen-chat.ts`), en este orden: cuándo fue cada factor con plazo, la edad (sin sesión), el peso y una vez "¿algo más?". Cada pregunta se hace una sola vez, y "no sé" también cuenta como respuesta: el factor queda sin fecha y pide consultar en la sede. Si algo ya impide donar, deja de preguntar.
+5. **La persona corrige.** "Esto entendí" muestra los datos extraídos, que se pueden editar, quitar o agregar; el veredicto se recalcula en el navegador con las mismas reglas.
+6. **Con sesión**, el perfil manda sobre el texto: edad, última donación del historial (con el intervalo de su género) y enfermedades registradas.
 
-Si el modelo no está configurado, no responde a tiempo (`OLLAMA_TIMEOUT_MS`, 25 s), está ocupado (1 pedido en curso y 3 en cola) o devuelve algo fuera del esquema, se usa un extractor por palabras clave (`extractHeuristic`) y la pantalla lo indica. El texto es información de salud: no se guarda ni se escribe en logs, y la caché en memoria usa su hash. Límite: 6 consultas por minuto por IP y 600 caracteres.
+La conversación se guarda como datos en el navegador, nunca como texto. Cada mensaje viaja solo, con la pregunta que responde (`pregunta`) como contexto para el modelo, y el servidor no recibe el historial. Las respuestas cortas ("3 meses", "sigue", "70", "nada más", hasta 32 caracteres) se entienden en el navegador sin llamar al modelo (`quickAnswer`). Si una respuesta larga no completa lo preguntado, la misma lectura corta se aplica sobre ella como segunda pasada.
+
+Si el modelo no está configurado, no responde a tiempo (`OLLAMA_TIMEOUT_MS`, 25 s), está ocupado (1 pedido en curso y 3 en cola) o devuelve algo fuera del esquema, se usa un extractor por palabras clave (`extractHeuristic`) y la pantalla lo indica. El texto es información de salud: no se guarda ni se escribe en logs, y la caché en memoria usa su hash. Límite: 10 mensajes al servidor por minuto por IP (las respuestas cortas no cuentan, porque no llegan) y 600 caracteres por mensaje.
 
 | Factor | Regla orientativa |
 | --- | --- |

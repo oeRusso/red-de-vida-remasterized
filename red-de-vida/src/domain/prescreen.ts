@@ -262,12 +262,13 @@ const KEYWORDS: [RegExp, FactorType][] = [
   [/parto|\bpar[ií](?![a-z])|di a luz|ces[aá]rea|aborto|perd[ií] (el|un) embarazo/, "parto"],
   [/embarazad|embarazo/, "embarazo"],
   [/antibi[oó]tic|amoxicilina|penicilina|azitromicina|cefalexina/, "antibioticos"],
+  // Antes que la fiebre: "me vacuné contra la gripe" es una vacuna, no una gripe.
+  [/vacun/, "vacuna"],
   [/fiebre|gripe|resfr|covid|infecci|angina|anginas|bronquitis/, "fiebre_infeccion"],
   [/muela|extracci[oó]n|dentista|odont|tratamiento de conducto|conducto/, "extraccion_dental"],
   [/endoscop|colonoscop|gastroscop/, "endoscopia"],
   [/oper(aron|aci[oó]n|é|e)|cirug|apendicitis/, "cirugia"],
   [/transfus/, "transfusion"],
-  [/vacun/, "vacuna"],
   [/paludismo|malaria|dengue|zona end[eé]mica/, "viaje_zona_endemica"],
   [/hepatitis|\bvih\b|\bhiv\b|chagas|sida/, "infeccion_cronica"],
   [/diabet|hipertens|presi[oó]n alta|asma|artritis|c[aá]ncer|epilep|card[ií]ac|coraz[oó]n/, "enfermedad_cronica"],
@@ -277,17 +278,30 @@ const KEYWORDS: [RegExp, FactorType][] = [
 
 const NOW_PATTERN = /\b(tengo|estoy|tomo|me siento|todav[ií]a|actualmente|ahora)\b/;
 
-function parseAgo(clause: string): { cantidad: number; unidad: TimeUnit } | null {
+type Duration = { cantidad: number; unidad: TimeUnit };
+
+function parseAgo(clause: string): Duration | null {
   if (/\bayer\b/.test(clause)) return { cantidad: 1, unidad: "dias" };
   if (/\bhoy\b/.test(clause)) return { cantidad: 0, unidad: "dias" };
   const last = clause.match(/\b(la semana|el mes|el a[ñn]o) pasad[oa]\b/);
   if (last) return { cantidad: 1, unidad: last[1].startsWith("la") ? "semanas" : last[1].includes("mes") ? "meses" : "anios" };
 
-  const ago = clause.match(/\bhace\s+(\d{1,3}|[a-zé]+)\s+([a-zñí]+)/);
+  // "Hace unos 3 meses", "hace más de un año": tomar el número sin la palabra que lo acompaña
+  // es conservador, porque la espera se calcula desde una fecha igual o más reciente.
+  const ago = clause.match(/\bhace\s+(?:(?:unos|unas|como|m[aá]s de)\s+)?(\d{1,3}|[a-zé]+)\s+([a-zñí]+)/);
   if (!ago) return null;
   const amount = /^\d+$/.test(ago[1]) ? Number(ago[1]) : NUMBER_WORDS[ago[1]];
   const unit = UNIT_PATTERNS.find(([pattern]) => pattern.test(ago[2]))?.[1];
   return amount != null && unit ? { cantidad: Math.min(amount, 100), unidad: unit } : null;
+}
+
+/**
+ * Una duración suelta, como respuesta a "¿hace cuánto fue?": "3 meses", "la semana
+ * pasada", "hace un año". Null si no se entiende.
+ */
+export function parseDuration(text: string): Duration | null {
+  const clause = text.toLowerCase().normalize("NFC").trim();
+  return parseAgo(clause) ?? parseAgo(`hace ${clause}`);
 }
 
 /**

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resetAiState } from "@/server/ai/ollama";
+import { questionByKey } from "@/domain/prescreen-chat";
 import { extractPrescreenFacts } from "@/server/services/prescreen";
 
 const reply = (content: string, status = 200) =>
@@ -75,6 +76,19 @@ describe("extracción con IA y respaldo", () => {
     release();
     expect((await inFlight).engine).toBe("ia");
     expect((await Promise.all(queued)).every((result) => result.engine === "ia")).toBe(true);
+  });
+
+  it("en el chat manda la pregunta como contexto y la usa en la clave de caché", async () => {
+    const prompts: string[] = [];
+    const capturing = (async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { messages: { content: string }[] };
+      prompts.push(body.messages.at(-1)!.content);
+      return new Response(JSON.stringify({ message: { content: VALID } }));
+    }) as unknown as typeof fetch;
+    await extractPrescreenFacts("fue en marzo", { fetcher: capturing, question: questionByKey("hace:vacuna") });
+    await extractPrescreenFacts("fue en marzo", { fetcher: capturing, question: questionByKey("hace:cirugia") });
+    expect(prompts).toHaveLength(2);
+    expect(prompts[0]).toBe("Pregunta: ¿Hace cuánto te vacunaste?\nRespuesta: fue en marzo");
   });
 
   it("sin OLLAMA_URL no intenta llamar", async () => {

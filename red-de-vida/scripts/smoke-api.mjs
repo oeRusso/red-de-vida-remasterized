@@ -140,6 +140,9 @@ check("sin x-powered-by", !home.headers.get("x-powered-by"));
 const pre = await anon("/api/ai/prescreen", { method: "POST", body: { text: "Me hice un tatuaje hace 2 meses" } });
 check("pre-donación pública → 200 con veredicto", pre.status === 200 && pre.json.payload.result.estado === "apto_desde" && pre.json.payload.profile === null, pre.text.slice(0, 200));
 check("pre-donación texto largo → 400", (await anon("/api/ai/prescreen", { method: "POST", body: { text: "x".repeat(601) } })).status === 400);
+const chat = await anon("/api/ai/prescreen", { method: "POST", body: { text: "fue en marzo", pregunta: "hace:cirugia" } });
+check("chat: mensaje con la pregunta que responde → 200", chat.status === 200 && Array.isArray(chat.json.payload.facts.factores), chat.text.slice(0, 200));
+check("chat: pregunta desconocida → 400", (await anon("/api/ai/prescreen", { method: "POST", body: { text: "hola", pregunta: "inventada" } })).status === 400);
 
 // Analizadores: el resumen con IA es de administradores (o de la demo)
 check("resumen de reservas anónimo → 401", (await anon("/api/ai/stock-summary", { method: "POST" })).status === 401);

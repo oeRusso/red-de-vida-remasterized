@@ -10,6 +10,7 @@ import {
   reconcileFacts,
   TIME_UNITS,
 } from "@/domain/prescreen";
+import type { ChatQuestion } from "@/domain/prescreen-chat";
 import { connectDB } from "../db";
 import { User } from "../models";
 import { AiUnavailableError, aiConfig, aiEnabled, chatJson } from "../ai/ollama";
@@ -61,7 +62,8 @@ Reglas:
 - "hace": cuánto tiempo pasó, con cantidad y unidad (dias, semanas, meses, anios). "La semana pasada" es {cantidad:1, unidad:"semanas"}; "ayer", {cantidad:1, unidad:"dias"}. Si no dice cuándo, null.
 - "actual": true si sigue pasando ahora ("tengo fiebre", "estoy tomando antibióticos", "estoy embarazada").
 - "detalle": dos a cuatro palabras de lo que dijo (por ejemplo, "ibuprofeno" o "viaje a Misiones"), o null.
-- edad y pesoKg solo si los dice; si no, null.`;
+- edad y pesoKg solo si los dice; si no, null.
+- Si el mensaje responde a una pregunta, úsala para entender respuestas cortas ("3 meses", "70"), pero extrae solo lo que dice la respuesta.`;
 
 const EXAMPLE_USER = "Tengo 29 años, me hice un tatuaje hace 5 meses y estoy tomando amoxicilina.";
 const EXAMPLE_ASSISTANT = JSON.stringify({
@@ -78,12 +80,13 @@ const normalize = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase
 /**
  * Extrae los datos con el modelo local; si no está o falla, con palabras clave. El texto
  * es información de salud: no se guarda ni se escribe en logs. Solo su hash, como clave
- * de caché en memoria.
+ * de caché en memoria. En el chat llega también la pregunta que se le hizo, como contexto.
  */
 export async function extractPrescreenFacts(
   text: string,
-  options: { fetcher?: typeof fetch } = {},
+  options: { fetcher?: typeof fetch; question?: ChatQuestion } = {},
 ): Promise<{ facts: PrescreenFacts; engine: PrescreenEngine }> {
+  const { question } = options;
   if (aiEnabled()) {
     try {
       const facts = await chatJson(
@@ -93,9 +96,15 @@ export async function extractPrescreenFacts(
           { role: "system", content: SYSTEM_PROMPT },
           { role: "user", content: EXAMPLE_USER },
           { role: "assistant", content: EXAMPLE_ASSISTANT },
-          { role: "user", content: text },
+          { role: "user", content: question ? `Pregunta: ${question.texto}\nRespuesta: ${text}` : text },
         ],
-        { maxTokens: 350, fetcher: options.fetcher, cacheKey: createHash("sha256").update(normalize(text)).digest("hex") },
+        {
+          maxTokens: 350,
+          fetcher: options.fetcher,
+          cacheKey: createHash("sha256")
+            .update(`${question?.key ?? ""}|${normalize(text)}`)
+            .digest("hex"),
+        },
       );
       return { facts: reconcileFacts(facts, text), engine: "ia" };
     } catch (error) {
