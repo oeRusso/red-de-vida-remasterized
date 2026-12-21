@@ -149,7 +149,7 @@ async function StockView({ demoMode }: { demoMode: boolean }) {
   const analysis = await stockAnalysis({ demoMode });
   const short = analysis.rows.filter((row) => row.status !== "ok").sort((a, b) => a.projectedCoverageDays - b.projectedCoverageDays);
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-1 gap-6">
       <Card>
         <h2 className="text-xl">Cobertura por grupo</h2>
         <p className="mt-1 mb-4 text-sm text-muted">
