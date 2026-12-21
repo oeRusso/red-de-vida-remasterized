@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isDemoEmail } from "./demo";
 import { ageOn, BLOOD_TYPES, GENDERS, INSTITUTION_TYPES, MAX_DONOR_AGE, MIN_DONOR_AGE, todayKey } from "./rules";
 
 /* Las regex de nombre y contraseña son más amplias que las del legacy, a propósito:
@@ -40,7 +41,8 @@ export const registerSchema = z.object({
   ),
   gender: z.enum(GENDERS, "Selecciona una opción"),
   bloodType: z.enum(BLOOD_TYPES, "Selecciona una opción"),
-  email,
+  // El dominio de la demo se purga cada 24 h: una cuenta real con ese dominio se borraría.
+  email: email.refine((value) => !isDemoEmail(value), "Ese dominio está reservado para la demo"),
   password: z
     .string()
     .min(8, "Mínimo 8 caracteres")

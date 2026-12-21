@@ -31,6 +31,12 @@ services:
       MONGO_URI_PROD: *mongo-uri
       JWT_SECRET: ${JWT_SECRET:?Definí JWT_SECRET en .env}
       ADMIN_USER_IDS: ${ADMIN_USER_IDS:-}
+      DEMO_MODE: ${DEMO_MODE:-false}
+      DEMO_MAX_ACTIVE: ${DEMO_MAX_ACTIVE:-300}
+      # Ollama de DocuMind, por la red compartida. Vacío = pre-donación sin IA (palabras clave).
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:3b}
+    networks: [default, ollama-shared]
     mem_limit: 512m
     depends_on:
       mongo:
@@ -62,3 +68,9 @@ services:
 
 volumes:
   mongo-data:
+
+networks:
+  # La crea una vez Esteban (docker network create ollama-shared). DocuMind conecta ahí
+  # solo su servicio `ollama`: Red de Vida no ve su base ni su Valkey.
+  ollama-shared:
+    external: true

@@ -136,6 +136,65 @@ const home = await anon("/");
 check("cabeceras de seguridad", home.headers.get("x-content-type-options") === "nosniff" && home.headers.get("content-security-policy")?.includes("frame-ancestors"));
 check("sin x-powered-by", !home.headers.get("x-powered-by"));
 
+// Pre-donación: pública, valida el largo y no necesita la IA para responder
+const pre = await anon("/api/ai/prescreen", { method: "POST", body: { text: "Me hice un tatuaje hace 2 meses" } });
+check("pre-donación pública → 200 con veredicto", pre.status === 200 && pre.json.payload.result.estado === "apto_desde" && pre.json.payload.profile === null, pre.text.slice(0, 200));
+check("pre-donación texto largo → 400", (await anon("/api/ai/prescreen", { method: "POST", body: { text: "x".repeat(601) } })).status === 400);
+const chat = await anon("/api/ai/prescreen", { method: "POST", body: { text: "fue en marzo", pregunta: "hace:cirugia" } });
+check("chat: mensaje con la pregunta que responde → 200", chat.status === 200 && Array.isArray(chat.json.payload.facts.factores), chat.text.slice(0, 200));
+check("chat: pregunta desconocida → 400", (await anon("/api/ai/prescreen", { method: "POST", body: { text: "hola", pregunta: "inventada" } })).status === 400);
+
+// Analizadores: el resumen con IA es de administradores (o de la demo)
+check("resumen de reservas anónimo → 401", (await anon("/api/ai/stock-summary", { method: "POST" })).status === 401);
+check("resumen de reservas de un donante → 403", (await other("/api/ai/stock-summary", { method: "POST" })).status === 403);
+for (const vista of ["reservas", "riesgo"]) {
+  const view = await admin(`/admin?vista=${vista}`);
+  check(`panel admin vista ${vista} → 200`, view.status === 200 && view.text.includes(vista === "reservas" ? "Cobertura por grupo" : "AUC en validación"), `${view.status}`);
+}
+
+// Demo: cuenta propia por visitante y panel de solo lectura (necesita DEMO_MODE=true)
+const visitor = client();
+const entry = await visitor("/demo");
+if (entry.headers.get("location") === "/login?demo=off") {
+  console.log("--   demo deshabilitada (DEMO_MODE): se omiten sus pruebas");
+} else {
+  check("/demo crea la cuenta y redirige al panel", entry.status === 303 && entry.headers.get("location") === "/premios?bienvenida=demo" && /HttpOnly/i.test(entry.setCookie ?? ""), `${entry.status} ${entry.headers.get("location")}`);
+  const back = await visitor("/demo");
+  check("/demo con sesión demo no crea otra", back.status === 303 && back.headers.get("location") === "/premios" && !back.setCookie, `${back.status} ${back.headers.get("location")}`);
+  const demoPage = await visitor("/premios");
+  check("la cuenta demo ve su guía", demoPage.status === 200 && demoPage.text.includes("cuenta de demostración"));
+
+  const pendingDate = date.replace(":00:00", ":30:00");
+  const otherBook = await other("/api/appointments", { method: "POST", body: { institutionId, appointmentDate: pendingDate } });
+  check("otro donante agenda (para el panel)", otherBook.status === 201, otherBook.text);
+  const panel = await visitor("/admin");
+  check("demo entra al panel como administrador", panel.status === 200 && panel.text.includes("eres administrador"), `${panel.status}`);
+  check("el panel demo oculta emails reales", !panel.text.includes(`other${stamp}@mail.com`) && panel.text.includes("o***@m***.com"));
+  check("el panel demo muestra la población ficticia", /donante\d+@reddevida\.test/.test(panel.text));
+  check("el panel demo marca el riesgo de cada cita", /Riesgo (bajo|medio|alto)/.test(panel.text));
+  const stockView = await visitor("/admin?vista=reservas");
+  check("demo ve las reservas sin emails reales", stockView.status === 200 && stockView.text.includes("Cobertura por grupo") && !stockView.text.includes(`other${stamp}@mail.com`));
+
+  const otherAppt = otherBook.json?.payload?._id ?? fakeId;
+  check("demo no confirma citas de personas reales → 403", (await visitor(`/api/appointments/${otherAppt}/confirm`, { method: "PUT" })).status === 403);
+  check("demo no cancela citas de personas reales → 403", (await visitor(`/api/appointments/${otherAppt}/cancel`, { method: "PUT" })).status === 403);
+  check("demo no lista usuarios → 403", (await visitor("/api/users")).status === 403);
+  check("demo no borra sedes → 403", (await visitor(`/api/institutions/${institutionId}`, { method: "DELETE" })).status === 403);
+  check("demo no simula citas ajenas → 404", (await visitor(`/api/demo/appointments/${otherAppt}/complete`, { method: "POST" })).status === 404);
+  check("un donante real no simula → 403", (await other(`/api/demo/appointments/${otherAppt}/complete`, { method: "POST" })).status === 403);
+
+  // Como administrador demo, sobre un donante ficticio: confirma y suma la donación.
+  const fictional = (await admin("/api/appointments")).json?.payload?.find((a) => a.status === "Pending" && /^donante\d+@reddevida\.test$/.test(a.userId?.email ?? ""));
+  if (fictional) {
+    const confirmed = await visitor(`/api/appointments/${fictional._id}/confirm`, { method: "PUT" });
+    check("demo confirma la cita de un donante ficticio", confirmed.status === 200 && confirmed.json.payload.donation, confirmed.text.slice(0, 200));
+    check("un donante real no confirma citas ficticias → 403", (await other(`/api/appointments/${fictional._id}/confirm`, { method: "PUT" })).status === 403);
+  } else {
+    check("hay citas ficticias pendientes (seed con población)", false, "sin citas de donanteN@reddevida.test");
+  }
+  await other(`/api/appointments/${otherAppt}/cancel`, { method: "PUT" });
+}
+
 // Baja
 const del = await donor(`/api/users/${donorId}`, { method: "DELETE" });
 check("baja propia → 200", del.status === 200, del.text);

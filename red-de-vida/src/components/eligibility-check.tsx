@@ -17,15 +17,16 @@ const QUESTIONS = [
 
 type Answer = "si" | "no";
 
-export function EligibilityCheck() {
+/** `embedded`: dentro de otra tarjeta (el asistente de pre-donación), sin marco ni aviso propios. */
+export function EligibilityCheck({ embedded = false }: { embedded?: boolean }) {
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
 
   const complete = QUESTIONS.every((question) => answers[question.id]);
   const eligible = QUESTIONS.every((question) => answers[question.id] === question.expected);
 
   return (
-    <div className="rounded-3xl border border-line bg-surface p-6 shadow-lift sm:p-8">
-      <h3 className="text-2xl">Compruébalo en 30 segundos</h3>
+    <div className={embedded ? undefined : "rounded-3xl border border-line bg-surface p-6 shadow-lift sm:p-8"}>
+      <h3 className={embedded ? "text-lg" : "text-2xl"}>Compruébalo en 30 segundos</h3>
       <div className="mt-5 grid gap-5">
         {QUESTIONS.map((question) => (
           <fieldset key={question.id}>
@@ -80,7 +81,7 @@ export function EligibilityCheck() {
           </button>
         </div>
       )}
-      <p className="mt-5 text-xs text-muted">Es una guía orientativa y no reemplaza la evaluación del equipo de salud.</p>
+      {!embedded && <p className="mt-5 text-xs text-muted">Es una guía orientativa y no reemplaza la evaluación del equipo de salud.</p>}
     </div>
   );
 }

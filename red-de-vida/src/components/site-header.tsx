@@ -6,7 +6,11 @@ import { SiteNav } from "./site-nav";
 
 async function AccountNav() {
   const current = await getOptionalUser();
-  const user = current && { firstName: current.profile.firstName, isAdmin: current.isAdmin };
+  const user = current && {
+    firstName: current.profile.firstName,
+    isAdmin: current.isAdmin,
+    isDemo: current.isDemo,
+  };
   return <SiteNav user={user} />;
 }
 

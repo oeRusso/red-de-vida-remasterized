@@ -1,6 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { isDemoEmail, isFictionalEmail, maskEmail, maskName } from "@/domain/demo";
 import {
   type AppointmentStatus,
   bookingWindow,
@@ -12,6 +13,7 @@ import {
 import { connectDB } from "./db";
 import { Appointment, Donation, User } from "./models";
 import { expireOverdueAppointments, lastDonationDate, listAppointments } from "./services/appointments";
+import { ensureDemoActivity } from "./services/demo-activity";
 import { listInstitutions } from "./services/institutions";
 import { getSession } from "./session";
 
@@ -35,14 +37,26 @@ export type ProfileView = {
   donationCount: number;
 };
 
-const loadCurrentUser = cache(async (): Promise<{ profile: ProfileView; isAdmin: boolean } | null> => {
+export type CurrentUser = {
+  profile: ProfileView;
+  isAdmin: boolean;
+  /** Cuenta temporal de /demo. Sale del email guardado, no del token. */
+  isDemo: boolean;
+  /** Administradores y cuentas demo; estas últimas, solo sobre datos ficticios. */
+  canViewAdmin: boolean;
+};
+
+const loadCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const session = await getSession();
   if (!session) return null;
   await connectDB();
   const user = await User.findById(session.userId).lean();
   if (!user) return null;
+  const isDemo = isDemoEmail(user.email);
   return {
     isAdmin: session.isAdmin,
+    isDemo,
+    canViewAdmin: session.isAdmin || isDemo,
     profile: {
       id: String(user._id),
       firstName: user.firstName,
@@ -67,10 +81,15 @@ export async function requireUser() {
   return current;
 }
 
+/**
+ * El panel también lo usa una cuenta demo: actúa como administradora sobre datos ficticios
+ * y no ve ni toca los de personas reales. Cada Route Handler vuelve a comprobarlo:
+ * `demoMode` solo decide qué se muestra.
+ */
 export async function requireAdminUser() {
   const current = await requireUser();
-  if (!current.isAdmin) redirect("/premios");
-  return current;
+  if (!current.canViewAdmin) redirect("/premios");
+  return { ...current, demoMode: !current.isAdmin };
 }
 
 export type AppointmentView = {
@@ -122,6 +141,7 @@ export async function getDonorHistory(userId: string) {
 }
 
 export async function getBookingContext(profile: ProfileView) {
+  await ensureDemoActivity();
   await expireOverdueAppointments();
   const today = todayKey();
   const lastDonation = await lastDonationDate(profile.id);
@@ -152,15 +172,32 @@ export async function getInstitutionOptions(): Promise<InstitutionOption[]> {
   }));
 }
 
-export async function getPendingAppointments() {
+type DonorRef = { firstName: string; lastName: string; email: string };
+
+/**
+ * En modo demo, quien se registró de verdad aparece enmascarado y su cita queda bloqueada:
+ * el visitante no tiene por qué ver ni tocar datos de otras personas. Las cuentas
+ * ficticias se ven enteras y se pueden gestionar.
+ */
+export function donorLabel(donor: DonorRef | null, demoMode: boolean) {
+  if (!donor) return { donorName: "Usuario no disponible", donorEmail: "", locked: demoMode };
+  const hide = demoMode && !isFictionalEmail(donor.email);
+  return {
+    donorName: hide ? maskName(donor.firstName, donor.lastName) : `${donor.firstName} ${donor.lastName}`,
+    donorEmail: hide ? maskEmail(donor.email) : donor.email,
+    locked: hide,
+  };
+}
+
+export async function getPendingAppointments({ demoMode }: { demoMode: boolean }) {
+  await ensureDemoActivity();
   const appointments = await listAppointments({ status: "Pending" });
   return appointments.map((appointment) => {
-    const donor = appointment.userId as unknown as { firstName: string; lastName: string; email: string; bloodType: string } | null;
+    const donor = appointment.userId as unknown as (DonorRef & { bloodType: string }) | null;
     return {
       id: String(appointment._id),
       date: appointment.appointmentDate.toISOString(),
-      donorName: donor ? `${donor.firstName} ${donor.lastName}` : "Usuario no disponible",
-      donorEmail: donor?.email ?? "",
+      ...donorLabel(donor, demoMode),
       bloodType: donor?.bloodType ?? "",
       notes: appointment.notes ?? "",
       ...institutionLabel(appointment.institutionId as unknown as PopulatedInstitution),

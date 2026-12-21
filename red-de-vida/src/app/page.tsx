@@ -15,8 +15,9 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { DemoLink } from "@/components/demo-link";
 import type { CSSProperties } from "react";
-import { EligibilityCheck } from "@/components/eligibility-check";
+import { PrescreenAssistant } from "@/components/prescreen-assistant";
 import { PulseLine } from "@/components/motion/pulse-line";
 import { PageTransition } from "@/components/motion/transitions";
 import { PreparationList } from "@/components/preparation-list";
@@ -156,6 +157,7 @@ export default function HomePage() {
                 ¿Puedo donar?
               </Link>
             </div>
+            <DemoLink className="mt-4 animate-rise [animation-delay:0.28s]" />
             <ul className="mt-8 flex animate-rise flex-wrap gap-x-6 gap-y-2 text-sm font-medium text-muted [animation-delay:0.32s]">
               <li className="flex items-center gap-2">
                 <Clock aria-hidden className="size-4 text-brand" />
@@ -312,7 +314,7 @@ export default function HomePage() {
           <SectionHeading
             eyebrow="Requisitos"
             title="¿Puedo donar?"
-            description="Responde estas preguntas para saber si cumples los requisitos básicos antes de agendar."
+            description="Responde el cuestionario rápido o chatea con nuestra IA: le cuentas tu situación y te pregunta lo que falte. Así evitas viajar a la sede para enterarte ahí."
           />
           <div className="mt-6 rounded-3xl bg-blush-soft p-6">
             <h3 className="text-xl">Sobre nosotros</h3>
@@ -323,7 +325,7 @@ export default function HomePage() {
           </div>
         </div>
         <div style={step(1)} className="reveal">
-          <EligibilityCheck />
+          <PrescreenAssistant />
         </div>
       </section>
 
