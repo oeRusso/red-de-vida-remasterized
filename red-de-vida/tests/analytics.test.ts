@@ -1,12 +1,12 @@
 import { MongoMemoryServer } from "mongodb-memory-server";
 import mongoose from "mongoose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildFeatures, riskLevel, trainAttendanceModel } from "@/domain/ml/attendance";
+import { type AttendanceRecord, buildFeatures, riskLevel, trainAttendanceModel } from "@/domain/ml/attendance";
 import { auc, predict, train } from "@/domain/ml/logistic";
 import { analyzeStock, holtSlope, statusFor, stockSummaryTemplate } from "@/domain/ml/stock";
-import { addDays, MEDALS, todayKey } from "@/domain/rules";
+import { addDays, MEDALS, toDateKey, todayKey, toTimeKey } from "@/domain/rules";
 import { connectDB } from "@/server/db";
-import { syncDemoPopulation } from "@/server/demo-population";
+import { bookingDay, syncDemoPopulation } from "@/server/demo-population";
 import { Appointment, Award, Institution, User } from "@/server/models";
 import { attendanceRisks, stockAnalysis } from "@/server/services/analytics";
 
@@ -119,8 +119,25 @@ describe("con la población de la demo", () => {
   it("el modelo aprende de los datos y supera al azar", async () => {
     const { model, byId } = await attendanceRisks();
     expect(model.trained).toBe(true);
-    expect(model.auc).toBeGreaterThan(0.6);
+    expect(model.auc).not.toBeNull();
     expect(byId.size).toBeGreaterThan(0);
+
+    // El reparto de validación sale del _id, que Mongo genera al azar: el AUC de uno solo
+    // varía de una corrida a otra. Se promedian 10 repartos con ids fijos.
+    const appointments = await Appointment.find().populate<{ userId: { email: string } }>("userId", "email").lean();
+    const records = appointments.map((appointment) => ({
+      donorId: appointment.userId.email,
+      date: toDateKey(appointment.appointmentDate),
+      bookedOn: bookingDay(appointment._id),
+      time: toTimeKey(appointment.appointmentDate),
+      status: (appointment.status ?? "Pending") as AttendanceRecord["status"],
+    }));
+    const scores = Array.from({ length: 10 }, (_, split) => {
+      const withIds = records.map((record) => ({ ...record, id: `${record.donorId}:${record.date}:${split}` }));
+      return trainAttendanceModel(withIds, todayKey()).auc!;
+    });
+    const mean = scores.reduce((sum, score) => sum + score, 0) / scores.length;
+    expect(mean).toBeGreaterThan(0.6);
   });
 
   it("las reservas cubren los 8 grupos y proponen a quién convocar", async () => {
